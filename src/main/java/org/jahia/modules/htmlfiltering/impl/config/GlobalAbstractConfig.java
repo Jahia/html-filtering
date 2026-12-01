@@ -47,7 +47,7 @@ public abstract class GlobalAbstractConfig implements ManagedService {
                 config = ConfigBuilder.build(properties);
             } catch (ConfigurationException e) {
                 logger.error("Unable to read the html filtering configuration, unregistering it. The next configuration of the priority chain applies,"
-                        + " and the global default configuration neither validates nor sanitizes HTML content", e);
+                        + " and with no configuration left, the module filters no HTML content", e);
             }
             htmlFilteringConfigRef.set(config);
         }

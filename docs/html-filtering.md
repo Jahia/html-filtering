@@ -112,7 +112,7 @@ The strategy setting defines how the module handles HTML content with potentiall
 The value of `strategy` is case-insensitive.
 
 :::warning
-A workspace with the `DISABLED` strategy has no XSS protection from the module. When the module loads a global custom or a site configuration that uses `DISABLED`, it logs a warning that names the configuration and the workspaces. For the global default configuration, the module logs this message at the `INFO` level, because `DISABLED` is the default strategy. To protect the content, [turn on HTML filtering](#turning-on-html-filtering).
+A workspace with the `DISABLED` strategy has no XSS protection from the module. When the module loads a global custom or a site configuration that uses `DISABLED`, it logs a warning that names the configuration and the workspaces. For the global default configuration, the module logs a similar message at the `INFO` level, because `DISABLED` is the default strategy. To protect the content, [turn on HTML filtering](#turning-on-html-filtering).
 :::
 
 The priority chain still applies with `DISABLED`. For example, a site configuration with `REJECT` in `editWorkspace` overrides a global custom configuration with `DISABLED` for that site.

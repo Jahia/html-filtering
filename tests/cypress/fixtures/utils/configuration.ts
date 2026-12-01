@@ -39,6 +39,20 @@ export const installGlobalDefaultRules = (editStrategy: 'REJECT' | 'SANITIZE' = 
         expect(result, 'the global default rules are installed as the global custom configuration').to.equal('.installed');
     });
     waitForConfigProvisioning();
+    expectGlobalCustomStrategies(editStrategy, liveStrategy);
+};
+
+// Retries, since the module may load the configuration after the provisioning delay
+const expectGlobalCustomStrategies = (editStrategy: string, liveStrategy: string, attempts = 5) => {
+    cy.executeGroovy('groovy/assertGlobalCustomStrategies.groovy', {EDIT_STRATEGY: editStrategy, LIVE_STRATEGY: liveStrategy}).then(result => {
+        if (result !== '.installed' && attempts > 1) {
+            // eslint-disable-next-line cypress/no-unnecessary-waiting
+            cy.wait(2000);
+            expectGlobalCustomStrategies(editStrategy, liveStrategy, attempts - 1);
+        } else {
+            expect(result, 'the module resolves the strategies of the global custom configuration').to.equal('.installed');
+        }
+    });
 };
 
 export const removeSiteConfig = siteKey => {

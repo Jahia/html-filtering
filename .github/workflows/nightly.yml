@@ -20,10 +20,6 @@ jobs:
             jahia_image: ghcr.io/jahia/jahia-ee-dev:8-SNAPSHOT
             provisioning: provisioning-manifest-snapshot.yml
             pagerduty_incident_service: html-filtering-JahiaSN
-          - display_name: Jahia 8.1
-            jahia_image: jahia/jahia-ee:8.1
-            provisioning: provisioning-manifest-snapshot-jahia-8.1.yml
-            pagerduty_incident_service: html-filtering-Jahia81
     secrets: inherit
     uses: Jahia/jahia-modules-action/.github/workflows/reusable-integration-tests.yml@v2
     with:

@@ -1,2 +1,14 @@
 <jnt = 'http://www.jahia.org/jahia/nt/1.0'>
 <jmix = 'http://www.jahia.org/jahia/mix/1.0'>
+[jnt:htmlFilteringReports] > nt:base
+ + * (jnt:htmlFilteringReport)
+
+[jnt:htmlFilteringReport] > nt:base
+ - status (string) indexed=no
+ - workspace (string) indexed=no
+ - started (date) indexed=no
+ - finished (date) indexed=no
+ - jobCreated (date) indexed=no
+ - maxItems (long) indexed=no
+ - itemCount (long) indexed=no
+ - items (string) indexed=no

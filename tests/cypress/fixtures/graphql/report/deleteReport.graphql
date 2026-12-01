@@ -1,0 +1,5 @@
+mutation deleteReport($siteKey: String!) {
+    htmlFiltering {
+        deleteReport(siteKey: $siteKey)
+    }
+}

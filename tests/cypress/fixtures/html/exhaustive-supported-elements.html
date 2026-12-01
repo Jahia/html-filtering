@@ -7,7 +7,7 @@
 
   Sections
   ────────
-  1. Global attributes  (accesskey … writingsuggestions, id, Microdata, ARIA)
+  1. Global attributes  (accesskey … writingsuggestions, id, Microdata, aria-*, data-*)
   2. Inline / phrasing elements
   3. Block-level & structural elements
   4. Forms
@@ -23,7 +23,7 @@
      tabindex, title, translate, writingsuggestions
      id (HTML_ID format)
      Microdata: itemscope, itemtype, itemid, itemprop, itemref
-     ARIA: all 47 aria-* attributes
+     aria-* and data-* prefixes: sample names, any value
      ══════════════════════════════════════════════════════════════════════ -->
 <section
         id="global-attrs"
@@ -52,9 +52,10 @@
 >
     <h2 itemprop="name">Lorem Ipsum — HTML Filtering Allowed-Elements Sample</h2>
 
-    <!-- aria-* attributes — all 47 on one element for completeness -->
+    <!-- aria-* and data-* prefixes: the ARIA names on one element, and a data-* sample -->
     <p
             id="intro-para"
+            data-id="intro"
             itemprop="description"
             itemref="author-card"
             aria-atomic="true"

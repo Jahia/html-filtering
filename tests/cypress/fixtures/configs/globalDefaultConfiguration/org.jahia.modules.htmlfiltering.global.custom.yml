@@ -18,6 +18,8 @@ htmlFiltering:
         - attributes:
             - id
           format: HTML_ID
+        - attributes: [ 'aria-*' ]
+        - attributes: [ 'data-*' ]
         - tags: [ b, big, br, code, del, em, font, i, ins, o, s, small, span, strike, strong, sub, sup, tt, u ]
         - tags: [ blockquote, div, h1, h2, h3, h4, h5, h6, li, ol, p, ul ]
         - tags: [ form, fieldset, input, label, option, optgroup, select, textarea, datalist, output, progress, meter ]
@@ -87,6 +89,8 @@ htmlFiltering:
         - attributes:
             - id
           format: HTML_ID
+        - attributes: [ 'aria-*' ]
+        - attributes: [ 'data-*' ]
         - tags: [ b, big, br, code, del, em, font, i, ins, o, s, small, span, strike, strong, sub, sup, tt, u ]
         - tags: [ blockquote, div, h1, h2, h3, h4, h5, h6, li, ol, p, ul ]
         - tags: [ form, fieldset, input, label, option, optgroup, select, textarea, datalist, output, progress, meter ]

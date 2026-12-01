@@ -41,4 +41,26 @@ describe('Test the GraphQL APIs endpoints', () => {
             expect(res.safe).to.be.false;
         });
     });
+
+    // The global default configuration holds one copy of its rules for each workspace
+    ['EDIT', 'LIVE'].forEach(workspace => {
+        it(`Should keep data-* and aria-* attributes with the global default configuration in ${workspace}`, () => {
+            const html = '<p data-id="42" aria-actions="menu">Text</p>';
+            graphqlValidate(html, null, workspace).its('data.htmlFiltering.validate').should(res => {
+                expect(res.removedAttributes).to.be.empty;
+                expect(res.sanitizedHtml).to.equal(html);
+                expect(res.safe).to.be.true;
+            });
+        });
+
+        it(`Should remove the data-hx-* attributes of htmx with the global default configuration in ${workspace}`, () => {
+            graphqlValidate('<p data-hx-get="/logout" data-id="42">Text</p>', null, workspace).its('data.htmlFiltering.validate').should(res => {
+                expect(res.removedAttributes.length).to.equal(1);
+                expect(res.removedAttributes[0].tag).to.equal('p');
+                expect(res.removedAttributes[0].attributes).to.deep.equal(['data-hx-get']);
+                expect(res.sanitizedHtml).to.equal('<p data-id="42">Text</p>');
+                expect(res.safe).to.be.false;
+            });
+        });
+    });
 });

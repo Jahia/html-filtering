@@ -1,5 +1,4 @@
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import postcss, { type Rule } from "postcss";
 import { defineConfig, type Plugin } from "vite";
@@ -87,8 +86,6 @@ export default defineConfig({
       exposes: {
         "./init": "./src/javascript/init.tsx",
       },
-      // The runtime plugins of the jahia plugin come first, so this one decides how the runtime gets a container of the app shell.
-      runtimePlugins: [fileURLToPath(new URL("./src/javascript/appShellRemotes.ts", import.meta.url))],
       shared: {
         // The queries of the report read the ApolloProvider of the app shell, so they need its @apollo/client.
         // Version 0.0.0 makes this remote lose every election against the app shell.

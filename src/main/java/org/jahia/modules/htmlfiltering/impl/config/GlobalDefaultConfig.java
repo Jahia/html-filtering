@@ -26,7 +26,11 @@ import org.osgi.service.component.annotations.Component;
         })
 public final class GlobalDefaultConfig extends GlobalAbstractConfig {
 
-        // This class is intentionally empty. It serves as a marker for the global default configuration.
-        // The actual implementation is in the parent class HtmlFilteringAbstractGlobalConfig.
+        // The actual implementation is in the parent class GlobalAbstractConfig.
         // The properties defined in the @Component annotation are used for OSGi service registration.
+
+        @Override
+        protected String getFallbackDescription() {
+                return "The sites without a site or a global custom configuration get no HTML filtering";
+        }
 }

@@ -35,6 +35,11 @@ public abstract class GlobalAbstractConfig implements ManagedService {
         return htmlFilteringConfigRef.get();
     }
 
+    /**
+     * @return what applies to the sites when this configuration cannot be read, for the error log
+     */
+    protected abstract String getFallbackDescription();
+
     @Override
     public void updated(Dictionary<String, ?> properties) {
         if (properties == null) {
@@ -46,8 +51,7 @@ public abstract class GlobalAbstractConfig implements ManagedService {
             try {
                 config = ConfigBuilder.build(properties);
             } catch (ConfigurationException e) {
-                logger.error("Unable to read the html filtering configuration, unregistering it. The next configuration of the priority chain applies,"
-                        + " and with no configuration left, the module filters no HTML content", e);
+                logger.error("Unable to read the html filtering configuration, unregistering it. {}", getFallbackDescription(), e);
             }
             htmlFilteringConfigRef.set(config);
         }

@@ -16,7 +16,7 @@ The HTML Filtering module provides XSS (Cross-Site Scripting) filtering protecti
 The module doesn't have to be enabled on a site to work and start filtering HTML. As soon as the module is installed and started, it **will be applied** and fully working based on the global configuration embedded with the module.
 :::
 
-From v4.0.0, the HTML Filtering module requires Jahia 8.2.2.0 or later, with app-shell 4.0 and jContent 3.8.1 or later. The versions 2.x and 3.x of the module are compatible with Jahia 8.1.8.0 and later.
+From v4.0.0, the HTML Filtering module requires Jahia 8.2.2.0 or later, with app-shell 4.0 and jContent 3.8.1 or later. The versions 2.x of the module are compatible with Jahia 8.1.8.0 and later, and the versions 3.x with Jahia 8.1.9.0 and later.
 
 ## Configuration
 

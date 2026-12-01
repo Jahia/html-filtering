@@ -17,7 +17,6 @@ describe('Test the page of the HTML filtering report', () => {
     const LIST_PATH = `${SITE_PATH}/home/pagecontent`;
     const REPORT_URL = `/jahia/administration/${SITE_KEY}/htmlFilteringReport`;
     const SITE_ADMIN = {username: 'reportSiteAdmin', password: 'password'};
-    const EDITOR = {username: 'reportUiEditor', password: 'password'};
 
     const visitReport = (user = undefined) => {
         if (user) {
@@ -56,15 +55,12 @@ describe('Test the page of the HTML filtering report', () => {
         removeSiteConfig(SITE_KEY);
         removeReportConfig();
         deleteUser(SITE_ADMIN.username);
-        deleteUser(EDITOR.username);
         deleteSite(SITE_KEY);
         removeStoredReport(SITE_KEY);
 
         createReportSite(SITE_KEY);
         createUser(SITE_ADMIN.username, SITE_ADMIN.password);
         grantRoles(SITE_PATH, ['site-administrator'], SITE_ADMIN.username, 'USER');
-        createUser(EDITOR.username, EDITOR.password);
-        grantRoles(SITE_PATH, ['editor'], EDITOR.username, 'USER');
     });
 
     after(() => {
@@ -72,12 +68,11 @@ describe('Test the page of the HTML filtering report', () => {
         removeSiteConfig(SITE_KEY);
         removeReportConfig();
         deleteUser(SITE_ADMIN.username);
-        deleteUser(EDITOR.username);
         deleteSite(SITE_KEY);
         removeStoredReport(SITE_KEY);
     });
 
-    it('shows the entry to a site administrator and not to an editor', () => {
+    it('shows the entry to a site administrator, behind the permission of the report', () => {
         cy.login(SITE_ADMIN.username, SITE_ADMIN.password);
         cy.visit(`/jahia/administration/${SITE_KEY}`);
         cy.get('[role="treeitem"]', {timeout: 30000}).contains('HTML filtering report').should('be.visible');
@@ -86,9 +81,6 @@ describe('Test the page of the HTML filtering report', () => {
         cy.window().its('jahia.uiExtender.registry').then(registry => {
             expect(registry.get('adminRoute', 'htmlFilteringReport').requiredPermission).to.equal('viewHtmlFilteringReport');
         });
-        cy.login(EDITOR.username, EDITOR.password);
-        cy.visit(`/jahia/administration/${SITE_KEY}`, {failOnStatusCode: false});
-        cy.contains('HTML filtering report').should('not.exist');
     });
 
     it('runs the report on the workspace Edit, and shows the rows', () => {

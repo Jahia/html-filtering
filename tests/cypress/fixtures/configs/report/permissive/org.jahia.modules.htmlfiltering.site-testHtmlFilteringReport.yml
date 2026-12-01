@@ -3,9 +3,10 @@ htmlFiltering:
     strategy: REJECT
     skipOnPermissions: ['site-admin']
     process: ['nt:base.*']
+    # Edit allows no <p> here, unlike the strict rules, so a run that reads these rules lists content A.
     allowedRuleSet:
       elements:
-        - tags: [p, img]
+        - tags: [img]
         - attributes: [src]
           tags: [img]
   liveWorkspace:

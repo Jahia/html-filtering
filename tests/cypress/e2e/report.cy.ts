@@ -12,6 +12,7 @@ import {
     removeGlobalCustomConfig,
     removeReportConfig,
     removeStoredReport,
+    waitForRunningItems,
     removeSiteConfig,
     runReport,
     runReportAndWait,
@@ -26,6 +27,8 @@ describe('Test the HTML filtering report', () => {
     const PERMISSIVE_CONFIG = reportConfig(SITE_KEY, 'permissive');
     const USER_EDITOR = 'reportEditor';
     const USER_SERVER_ADMIN = 'reportServerAdmin';
+    const USER_OTHER_ADMIN = 'reportOtherSiteAdmin';
+    const OTHER_SITE = 'testHtmlFilteringReportOther';
     const PASSWORD = 'password';
 
     const itemsOf = report => report.items.nodes.map(item => `${item.path.replace(`${LIST_PATH}/`, '')}|${item.property}|${item.language ?? ''}|${item.markups.join(' ')}`);
@@ -44,6 +47,11 @@ describe('Test the HTML filtering report', () => {
         grantRoles(SITE_PATH, ['editor'], USER_EDITOR, 'USER');
         createUser(USER_SERVER_ADMIN, PASSWORD);
         grantRoles('/', ['server-administrator'], USER_SERVER_ADMIN, 'USER');
+        deleteUser(USER_OTHER_ADMIN);
+        deleteSite(OTHER_SITE);
+        createSite(OTHER_SITE, {locale: 'en', languages: 'en', serverName: 'localhost', templateSet: 'html-filtering-test-module'});
+        createUser(USER_OTHER_ADMIN, PASSWORD);
+        grantRoles(`/sites/${OTHER_SITE}`, ['site-administrator'], USER_OTHER_ADMIN, 'USER');
     });
 
     after(() => {
@@ -51,6 +59,8 @@ describe('Test the HTML filtering report', () => {
         removeReportConfig();
         deleteUser(USER_EDITOR);
         deleteUser(USER_SERVER_ADMIN);
+        deleteUser(USER_OTHER_ADMIN);
+        deleteSite(OTHER_SITE);
         deleteSite(SITE_KEY);
         removeStoredReport(SITE_KEY);
     });
@@ -107,10 +117,12 @@ describe('Test the HTML filtering report', () => {
     });
 
     it('does not let skipOnPermissions hide content', () => {
+        // The permissive edit rules refuse <p>, which the strict ones allow, so row A shows that the run read them.
         installConfig(PERMISSIVE_CONFIG);
         runReportAndWait(SITE_KEY, 'EDIT').then(report => {
             const items = itemsOf(report);
-            expect(items).to.include('B|textA||<script>');
+            expect(items).to.include('A|textA||<p>');
+            expect(items).to.include('B|textA||<p> <script>');
             expect(items).to.include('C|textA||<img onerror>');
         });
         installConfig(STRICT_CONFIG);
@@ -127,6 +139,8 @@ describe('Test the HTML filtering report', () => {
     });
 
     it('stops at 2000 items when the configuration asks for more', () => {
+        // The limit of 1 goes first, so a run that ignored the value above the cap would keep 1.
+        installReportLimit();
         installReportAboveCap();
         runReportAndWait(SITE_KEY, 'EDIT').then(report => {
             expect(report.maxItems).to.equal(2000);
@@ -144,6 +158,10 @@ describe('Test the HTML filtering report', () => {
         });
         runReport('systemsite', 'EDIT').then(response => {
             expect(response.data.htmlFiltering.runReport, 'a run on another site').to.be.false;
+        });
+        waitForRunningItems(SITE_KEY).then(report => {
+            expect(report.status).to.equal('RUNNING');
+            expect(report.itemCount).to.be.greaterThan(0);
         });
         getReport(SITE_KEY).then(response => {
             const report = response.data.htmlFiltering.report;
@@ -190,6 +208,22 @@ describe('Test the HTML filtering report', () => {
         getReport(SITE_KEY, {}, {username: USER_SERVER_ADMIN, password: PASSWORD}).then(response => {
             expect(response.errors).to.be.undefined;
             expect(response.data.htmlFiltering).to.have.property('report');
+        });
+    });
+
+    it('refuses the requests of the administrator of another site', () => {
+        const otherAdmin = {username: USER_OTHER_ADMIN, password: PASSWORD};
+        getReport(OTHER_SITE, {}, otherAdmin).then(response => {
+            expect(response.errors, 'the permission on the own site').to.be.undefined;
+        });
+        runReport(SITE_KEY, 'EDIT', otherAdmin).then(response => {
+            expect(response.errors?.[0]?.message).to.match(/permission/i);
+        });
+        getReport(SITE_KEY, {}, otherAdmin).then(response => {
+            expect(response.errors?.[0]?.message).to.match(/permission/i);
+        });
+        deleteReport(SITE_KEY, otherAdmin).then(response => {
+            expect(response.errors?.[0]?.message).to.match(/permission/i);
         });
     });
 

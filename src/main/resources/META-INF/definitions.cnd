@@ -4,11 +4,11 @@
  + * (jnt:htmlFilteringReport)
 
 [jnt:htmlFilteringReport] > nt:base
- - status (string)
- - workspace (string)
- - started (date)
- - finished (date)
- - jobCreated (date)
- - maxItems (long)
- - itemCount (long)
- - items (string)
+ - status (string) indexed=no
+ - workspace (string) indexed=no
+ - started (date) indexed=no
+ - finished (date) indexed=no
+ - jobCreated (date) indexed=no
+ - maxItems (long) indexed=no
+ - itemCount (long) indexed=no
+ - items (string) indexed=no

@@ -68,6 +68,27 @@ export const waitForReport = (siteKey: string, filters: {path?: string, markup?:
     return check(0);
 };
 
+/**
+ * Waits until a running report of the site counts at least one item, and yields the report.
+ */
+export const waitForRunningItems = (siteKey: string) => {
+    const check = (attempt: number) => {
+        return getReport(siteKey).then(response => {
+            const report = response?.data?.htmlFiltering?.report;
+            if (report && (report.status !== 'RUNNING' || report.itemCount > 0)) {
+                return report;
+            }
+
+            expect(attempt, 'attempts to wait for the first item of the running report').to.be.lessThan(30);
+            // eslint-disable-next-line cypress/no-unnecessary-waiting
+            cy.wait(1000);
+            return check(attempt + 1);
+        });
+    };
+
+    return check(0);
+};
+
 export const runReportAndWait = (siteKey: string, workspace: string = null) => {
     return runReport(siteKey, workspace).then(response => {
         expect(response.data.htmlFiltering.runReport).to.be.true;

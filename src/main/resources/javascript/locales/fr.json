@@ -62,7 +62,7 @@
     "runFailed": "Une erreur s'est produite au démarrage du rapport. Réessayez, ou lisez le journal du serveur.",
     "exportFailedTitle": "L'export a échoué",
     "exportFailed": "Une erreur s'est produite lors de l'export du rapport. Réessayez, ou lisez le journal du serveur.",
-    "actionAccessDenied": "Vous n'avez pas la permission d'exécuter ou d'exporter le rapport de filtrage HTML de ce site.",
+    "actionAccessDenied": "Vous n'avez pas la permission d'exécuter, d'exporter ou de supprimer le rapport de filtrage HTML de ce site.",
     "deleteReport": "Supprimer le rapport",
     "deleteFailedTitle": "Le rapport n'a pas été supprimé",
     "deleteFailed": "Une erreur s'est produite lors de la suppression du rapport. Réessayez, ou lisez le journal du serveur.",

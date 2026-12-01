@@ -96,7 +96,10 @@ final class ReportStore implements ReportService.Store {
         JCRNodeWrapper node = session.getNode(REPORTS_PATH + "/" + siteKey);
         node.setProperty(STATUS, status.name());
         node.setProperty(FINISHED, Calendar.getInstance());
-        node.setProperty(ITEM_COUNT, items.size());
+        // A failed run keeps the count of the items it found before it stopped, as a run ended by a restart does.
+        if (status != ReportStatus.FAILED) {
+            node.setProperty(ITEM_COUNT, items.size());
+        }
         try {
             node.setProperty(ITEMS, MAPPER.writeValueAsString(items));
         } catch (JsonProcessingException e) {

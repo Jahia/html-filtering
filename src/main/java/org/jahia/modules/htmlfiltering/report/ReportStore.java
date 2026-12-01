@@ -9,6 +9,7 @@ import org.jahia.services.content.JCRSessionFactory;
 import org.jahia.services.content.JCRSessionWrapper;
 
 import javax.jcr.RepositoryException;
+import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.List;
@@ -104,6 +105,51 @@ final class ReportStore {
             throw new RepositoryException("Unable to write the items of the HTML filtering report of " + siteKey, e);
         }
         session.save();
+    }
+
+    /**
+     * Removes the stored report of the site, if any.
+     */
+    static void delete(String siteKey) throws RepositoryException {
+        JCRSessionWrapper session = session();
+        String path = REPORTS_PATH + "/" + siteKey;
+        if (session.nodeExists(path)) {
+            session.getNode(path).remove();
+            session.save();
+        }
+    }
+
+    /**
+     * Removes the stored reports of the sites that no longer exist, since Jahia tells no module about a site deletion.
+     *
+     * @return the keys of those sites
+     */
+    static List<String> deleteReportsOfDeletedSites() throws RepositoryException {
+        JCRSessionWrapper session = session();
+        List<String> removed = new ArrayList<>();
+        if (!session.nodeExists(REPORTS_PATH)) {
+            return removed;
+        }
+        for (JCRNodeWrapper report : session.getNode(REPORTS_PATH).getNodes()) {
+            if (!session.nodeExists("/sites/" + report.getName())) {
+                removed.add(report.getName());
+                report.remove();
+            }
+        }
+        if (!removed.isEmpty()) {
+            session.save();
+        }
+        return removed;
+    }
+
+    /**
+     * @return the creation time of the site, in milliseconds, or 0 if the site does not exist
+     */
+    static long siteCreated(String siteKey) throws RepositoryException {
+        JCRSessionWrapper session = session();
+        String path = "/sites/" + siteKey;
+        return session.nodeExists(path) && session.getNode(path).hasProperty(Constants.JCR_CREATED)
+                ? session.getNode(path).getProperty(Constants.JCR_CREATED).getDate().getTimeInMillis() : 0;
     }
 
     private static List<ReportItem> parse(String json) throws RepositoryException {

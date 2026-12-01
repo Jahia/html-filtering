@@ -137,6 +137,13 @@ describe('Test the page of the HTML filtering report', () => {
         removeReportConfig();
     });
 
+    it('deletes the report from the page', () => {
+        visitReport();
+        cy.get('[data-sel-role="report-delete"]').click();
+        cy.get('[data-sel-role="report-delete-confirm"]').click();
+        cy.get('[data-sel-role="report-state"]').should('have.attr', 'data-sel-state', 'NEVER');
+    });
+
     it('does not start a second run while a report is running', () => {
         visitReport();
         installSlowReport();

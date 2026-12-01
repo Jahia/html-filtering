@@ -62,6 +62,16 @@
     "runFailed": "Beim Starten des Berichts ist ein Fehler aufgetreten. Versuchen Sie es erneut, oder lesen Sie das Protokoll des Servers.",
     "exportFailedTitle": "Der Export ist fehlgeschlagen",
     "exportFailed": "Beim Exportieren des Berichts ist ein Fehler aufgetreten. Versuchen Sie es erneut, oder lesen Sie das Protokoll des Servers.",
-    "actionAccessDenied": "Sie haben keine Berechtigung, den HTML-Filterbericht dieser Site auszuführen oder zu exportieren."
+    "actionAccessDenied": "Sie haben keine Berechtigung, den HTML-Filterbericht dieser Site auszuführen oder zu exportieren.",
+    "deleteReport": "Bericht löschen",
+    "deleteFailedTitle": "Der Bericht wurde nicht gelöscht",
+    "deleteFailed": "Beim Löschen des Berichts ist ein Fehler aufgetreten. Versuchen Sie es erneut, oder lesen Sie das Protokoll des Servers.",
+    "deleteRunning": "Ein Lauf dieser Site ist im Gange. Löschen Sie den Bericht, sobald er beendet ist.",
+    "delete": {
+      "title": "Bericht löschen",
+      "text": "Die Zeilen des letzten Laufs dieser Site werden gelöscht. Der nächste Lauf erstellt den Bericht neu.",
+      "cancel": "Abbrechen",
+      "confirm": "Löschen"
+    }
   }
 }

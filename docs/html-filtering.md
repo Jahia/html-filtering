@@ -220,7 +220,9 @@ Open **Administration > Sites > HTML filtering report**, then click **Run report
 - **Edit**: the report scans the default workspace with the `editWorkspace` policy of the site.
 - **Live**: the report scans the live workspace with the `liveWorkspace` policy of the site.
 
-The report runs in the background on the processing node. The page shows the state of the last run: never run, running with the number of items found so far, done with its date, stopped at the limit, or failed. Only one report runs at a time on the platform, and the module keeps the result of the last run of each site.
+The report runs in the background on the processing node. The page shows the state of the last run: never run, running with the number of items found so far, done with its date, stopped at the limit, or failed. Only one report runs at a time on the platform, and the module keeps the result of the last run of each site: each run overwrites it.
+
+**Delete report** removes the stored result of the site, unless a run of the site is in progress. When a site is deleted, the next run of the report, on any site, removes the result of the deleted site. A new site that reuses the key of a deleted site starts with no report.
 
 ### What the report lists
 
@@ -287,7 +289,7 @@ query Report($siteKey: String!, $path: String, $markup: String, $offset: Int, $l
 }
 ```
 
-`runReport` returns `false` and starts nothing when a report already runs on the platform. `report` returns `null` when the report never ran on the site. `status` is `RUNNING`, `DONE`, `LIMIT_REACHED` or `FAILED`. Both fields require the `viewHtmlFilteringReport` permission on the site.
+`runReport` returns `false` and starts nothing when a report already runs on the platform. The mutation `deleteReport(siteKey)` removes the stored result of the site, and returns `false` and removes nothing while a run of the site is in progress. `report` returns `null` when the report never ran on the site, or when its result was deleted. `status` is `RUNNING`, `DONE`, `LIMIT_REACHED` or `FAILED`. Every field requires the `viewHtmlFilteringReport` permission on the site.
 
 ## Usage
 

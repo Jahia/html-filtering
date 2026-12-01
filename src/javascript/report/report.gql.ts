@@ -89,6 +89,20 @@ export type RunReportData = {
   } | null;
 };
 
+export type DeleteReportData = {
+  htmlFiltering: {
+    deleteReport: boolean;
+  } | null;
+};
+
+export const DELETE_REPORT_MUTATION = gql`
+  mutation HtmlFilteringDeleteReport($siteKey: String!) {
+    htmlFiltering {
+      deleteReport(siteKey: $siteKey)
+    }
+  }
+`;
+
 export const RUN_REPORT_MUTATION = gql`
   mutation HtmlFilteringRunReport($siteKey: String!, $workspace: Workspace) {
     htmlFiltering {

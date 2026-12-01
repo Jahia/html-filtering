@@ -12,6 +12,7 @@ import org.jahia.modules.htmlfiltering.report.ReportService;
 import org.quartz.SchedulerException;
 
 import javax.inject.Inject;
+import javax.jcr.RepositoryException;
 
 @GraphQLName("HTMLFilteringMutation")
 @GraphQLDescription("HTML filtering mutation")
@@ -34,6 +35,18 @@ public class GqlHtmlFilteringMutation {
         try {
             return reportService.start(checkedSiteKey, (workspace == null ? NodeQueryExtensions.Workspace.EDIT : workspace).getValue());
         } catch (SchedulerException e) {
+            throw new DataFetchingException(e);
+        }
+    }
+
+    @GraphQLField
+    @GraphQLName("deleteReport")
+    @GraphQLDescription("Deletes the stored HTML filtering report of a site and the jobs of its runs. Returns false if a run of the site waits or runs, and deletes nothing then. Requires the 'viewHtmlFilteringReport' permission on the site.")
+    public boolean deleteReport(@GraphQLName("siteKey") @GraphQLNonNull String siteKey) {
+        String checkedSiteKey = ReportAccess.checkSite(siteKey);
+        try {
+            return reportService.delete(checkedSiteKey);
+        } catch (RepositoryException | SchedulerException e) {
             throw new DataFetchingException(e);
         }
     }

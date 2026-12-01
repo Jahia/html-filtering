@@ -105,6 +105,11 @@ public class ReportService {
         void progress(String siteKey, int itemCount) throws RepositoryException;
 
         void finish(String siteKey, ReportStatus status, List<ReportItem> items) throws RepositoryException;
+
+        /**
+         * @return the keys of the sites whose report it removed, since their site no longer exists
+         */
+        List<String> deleteReportsOfDeletedSites() throws RepositoryException;
     }
 
     private static final Store JCR_STORE = new Store() {
@@ -121,6 +126,11 @@ public class ReportService {
         @Override
         public void finish(String siteKey, ReportStatus status, List<ReportItem> items) throws RepositoryException {
             ReportStore.finish(siteKey, status, items);
+        }
+
+        @Override
+        public List<String> deleteReportsOfDeletedSites() throws RepositoryException {
+            return ReportStore.deleteReportsOfDeletedSites();
         }
     };
 
@@ -187,7 +197,7 @@ public class ReportService {
         Optional<JobDetail> pendingOfSite = pending.stream().filter(job -> isOfSite(job, siteKey)).findFirst();
         Optional<JobDetail> last = pendingOfSite.isPresent() ? Optional.empty() : findLastJob(siteKey);
         Report report = resolve(ReportStore.read(siteKey), pendingOfSite.orElse(null), last.orElse(null),
-                System.currentTimeMillis(), maxItems(config));
+                System.currentTimeMillis(), maxItems(config), ReportStore.siteCreated(siteKey));
         return new Lookup(report, !pending.isEmpty());
     }
 
@@ -198,9 +208,20 @@ public class ReportService {
      * @param pending the job of the site that waits or runs, or <code>null</code>
      * @param last    the job of the last run of the site, used when no job is pending, or <code>null</code>
      * @param now     the current time, in milliseconds
+     * @param siteCreated the creation time of the site, in milliseconds: a report or a job older than the site belongs
+     *                    to a deleted site with the same key
      * @return the last run, or <code>null</code> if the report never ran on the site
      */
-    static Report resolve(Report stored, JobDetail pending, JobDetail last, long now, int maxItems) {
+    static Report resolve(Report stored, JobDetail pending, JobDetail last, long now, int maxItems, long siteCreated) {
+        if (stored != null && stored.getStarted().getTimeInMillis() < siteCreated) {
+            stored = null;
+        }
+        if (pending != null && created(pending).getTimeInMillis() < siteCreated) {
+            pending = null;
+        }
+        if (last != null && created(last).getTimeInMillis() < siteCreated) {
+            last = null;
+        }
         if (pending != null) {
             return isRunOf(stored, pending) && stored.getStatus() == ReportStatus.RUNNING
                     ? stored : synthetic(ReportStatus.RUNNING, null, pending, maxItems);
@@ -295,6 +316,27 @@ public class ReportService {
     }
 
     /**
+     * Removes the stored report of the site and the jobs of its runs, unless a run of the site waits or runs.
+     *
+     * @return <code>false</code> if a run of the site waits or runs, and nothing was removed
+     */
+    public synchronized boolean delete(String siteKey) throws RepositoryException, SchedulerException {
+        if (findPendingJobs().stream().anyMatch(job -> isOfSite(job, siteKey))) {
+            return false;
+        }
+        deleteJobsOfSite(siteKey);
+        ReportStore.delete(siteKey);
+        return true;
+    }
+
+    private static void deleteJobsOfSite(String siteKey) throws SchedulerException {
+        String group = BackgroundJob.getGroupName(ReportJob.class);
+        for (JobDetail job : jobsOfSite(siteKey)) {
+            scheduler().getScheduler().deleteJob(job.getName(), group);
+        }
+    }
+
+    /**
      * Reads the job store, which every node of a cluster shares. A job counts until its trigger is gone: it waits for
      * the processing node with the status "added", then runs with the status "executing".
      *
@@ -360,6 +402,10 @@ public class ReportService {
         int maxItems = maxItems(current);
         long start = System.currentTimeMillis();
         logger.info("Starting the HTML filtering report of the site {} in the workspace {}", siteKey, workspace);
+        for (String deletedSite : store.deleteReportsOfDeletedSites()) {
+            logger.info("Removed the HTML filtering report of the deleted site {}", deletedSite);
+            deleteJobsOfSiteQuietly(deletedSite);
+        }
         store.start(siteKey, workspace, jobCreated, maxItems);
         try {
             Policy policy = policyResolver.resolvePolicy(siteKey, workspace);
@@ -383,6 +429,14 @@ public class ReportService {
                 e.addSuppressed(storeError);
             }
             throw e;
+        }
+    }
+
+    private static void deleteJobsOfSiteQuietly(String siteKey) {
+        try {
+            deleteJobsOfSite(siteKey);
+        } catch (SchedulerException e) {
+            logger.warn("Unable to remove the report jobs of the deleted site {}", siteKey, e);
         }
     }
 

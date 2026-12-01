@@ -1,5 +1,5 @@
 import { useApolloClient, useMutation, useQuery, type ApolloError } from "@apollo/client";
-import { Banner, Button, DataTable, Download, EmptyData, Header, LayoutContent, Loader, Paper, Reload, Report as ReportIcon, Typography } from "@jahia/moonstone";
+import { Banner, Button, DataTable, Delete, Download, EmptyData, Header, LayoutContent, Loader, Paper, Reload, Report as ReportIcon, Typography } from "@jahia/moonstone";
 import type { DataTableColumn } from "@jahia/moonstone/DataTable";
 import { useEffect, useMemo, useState } from "react";
 import { I18nextProvider, useTranslation } from "react-i18next";
@@ -7,9 +7,11 @@ import { i18n, NAMESPACE } from "../i18n.ts";
 import { MOONSTONE_SCOPE_ATTRIBUTE } from "../moonstoneScope.ts";
 import type { FilterId } from "./FilterChip.tsx";
 import {
+  DELETE_REPORT_MUTATION,
   REPORT_CSV_QUERY,
   REPORT_QUERY,
   RUN_REPORT_MUTATION,
+  type DeleteReportData,
   type Report,
   type ReportCsvData,
   type ReportData,
@@ -19,6 +21,7 @@ import {
   type Workspace,
 } from "./report.gql.ts";
 import styles from "./ReportApp.module.css";
+import { DeleteReportModal } from "./DeleteReportModal.tsx";
 import { ReportFilters } from "./ReportFilters.tsx";
 import { RunReportModal } from "./RunReportModal.tsx";
 
@@ -38,8 +41,13 @@ const isAccessDenied = (error: unknown): boolean =>
   Array.isArray((error as Partial<ApolloError> | null)?.graphQLErrors) &&
   (error as ApolloError).graphQLErrors.some(e => /AccessDenied|permission/i.test(e.message ?? ""));
 
-/** An action of the page that failed, and whether the server refused it for a missing permission. */
-type ActionError = Readonly<{ action: "run" | "export"; isAccessDenied: boolean }>;
+/** An action of the page that did not happen, and why: an error, a missing permission, or a run of the site. */
+type ActionError = Readonly<{ action: "run" | "export" | "delete"; reason: "failed" | "accessDenied" | "running" }>;
+
+const failure = (action: ActionError["action"], error: unknown): ActionError =>
+  ({ action, reason: isAccessDenied(error) ? "accessDenied" : "failed" });
+
+const ACTION_MESSAGES = { failed: "", accessDenied: "report.actionAccessDenied", running: "report.deleteRunning" } as const;
 
 const formatDate = (iso: string | null, locale: string): string =>
   iso ? new Date(iso).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" }) : "";
@@ -100,12 +108,13 @@ const ActionErrorBanner = ({ actionError }: Readonly<{ actionError: ActionError 
   return (
       <Banner
       title={t(`report.${actionError.action}FailedTitle`)}
-      variant="danger"
+      variant={actionError.reason === "running" ? "warning" : "danger"}
       role="alert"
       data-sel-role="report-action-error"
       data-sel-action={actionError.action}
+      data-sel-reason={actionError.reason}
       >
-          {actionError.isAccessDenied ? t("report.actionAccessDenied") : t(`report.${actionError.action}Failed`)}
+          {t(ACTION_MESSAGES[actionError.reason] || `report.${actionError.action}Failed`)}
       </Banner>
   );
 };
@@ -205,6 +214,7 @@ const ReportPage = ({ siteKey, language }: ReportPageProps) => {
   const [isAlreadyRunning, setIsAlreadyRunning] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [actionError, setActionError] = useState<ActionError | null>(null);
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
 
   const { data, previousData, loading, error, refetch, startPolling, stopPolling } = useQuery<ReportData, ReportVariables>(REPORT_QUERY, {
     variables: {
@@ -220,11 +230,13 @@ const ReportPage = ({ siteKey, language }: ReportPageProps) => {
   });
 
   const [runReport, { loading: isStarting }] = useMutation<RunReportData>(RUN_REPORT_MUTATION, { client });
+  const [deleteReport, { loading: isDeleting }] = useMutation<DeleteReportData>(DELETE_REPORT_MUTATION, { client });
 
   // A failed read keeps the last known state, so that the page never reads as a site where the report never ran.
   const shown = data ?? (loading || error ? previousData : undefined);
   const report = shown?.htmlFiltering?.report;
   const isRunning = report?.status === "RUNNING";
+  const hasEndedRun = Boolean(report) && !isRunning;
 
   // The page follows a run until it ends.
   useEffect(() => {
@@ -254,7 +266,22 @@ const ReportPage = ({ siteKey, language }: ReportPageProps) => {
         setCurrentPage(1);
         refresh();
       })
-      .catch((e: unknown) => setActionError({ action: "run", isAccessDenied: isAccessDenied(e) }));
+      .catch((e: unknown) => setActionError(failure("run", e)));
+  };
+
+  const remove = () => {
+    setIsDeleteModalOpen(false);
+    setActionError(null);
+    deleteReport({ variables: { siteKey } })
+      .then(result => {
+        if (result.data?.htmlFiltering?.deleteReport === false) {
+          setActionError({ action: "delete", reason: "running" });
+        }
+        setFilters({});
+        setCurrentPage(1);
+        refresh();
+      })
+      .catch((e: unknown) => setActionError(failure("delete", e)));
   };
 
   const exportCsv = () => {
@@ -267,10 +294,10 @@ const ReportPage = ({ siteKey, language }: ReportPageProps) => {
         if (csv) {
           downloadCsv(csv, siteKey);
         } else {
-          setActionError({ action: "export", isAccessDenied: false });
+          setActionError({ action: "export", reason: "failed" });
         }
       })
-      .catch((e: unknown) => setActionError({ action: "export", isAccessDenied: isAccessDenied(e) }))
+      .catch((e: unknown) => setActionError(failure("export", e)))
       .finally(() => setIsExporting(false));
   };
 
@@ -304,9 +331,17 @@ const ReportPage = ({ siteKey, language }: ReportPageProps) => {
                 variant="ghost"
                 icon={<Download/>}
                 label={t("report.exportCsv")}
-                isDisabled={!report || isRunning || totalItems === 0 || isExporting}
+                isDisabled={!hasEndedRun || totalItems === 0 || isExporting}
                 data-sel-role="report-export"
                 onClick={exportCsv}
+              />
+                  <Button
+                variant="ghost"
+                icon={<Delete/>}
+                label={t("report.deleteReport")}
+                isDisabled={!hasEndedRun || isDeleting}
+                data-sel-role="report-delete"
+                onClick={() => setIsDeleteModalOpen(true)}
               />
                   <Button
                 variant="ghost"
@@ -329,7 +364,7 @@ const ReportPage = ({ siteKey, language }: ReportPageProps) => {
           )}
               <ActionErrorBanner actionError={actionError}/>
               <RunState report={report} hasError={Boolean(error)} locale={uiLanguage}/>
-              {report && !isRunning && report.status !== "FAILED" && (
+              {hasEndedRun && report?.status !== "FAILED" && (
               <ReportFilters filters={filters} siteKey={siteKey} sitePath={sitePath} language={language} onChange={setFilter}/>
           )}
               {loading && !report ? (
@@ -351,6 +386,7 @@ const ReportPage = ({ siteKey, language }: ReportPageProps) => {
           )}
           </div>
           <RunReportModal isOpen={isModalOpen} onRun={start} onClose={() => setIsModalOpen(false)}/>
+          <DeleteReportModal isOpen={isDeleteModalOpen} onDelete={remove} onClose={() => setIsDeleteModalOpen(false)}/>
       </LayoutContent>
   );
 };

@@ -62,7 +62,7 @@ public class ReportServiceTest {
 
     @Test
     public void GIVEN_no_job_and_no_stored_report_WHEN_resolving_THEN_the_report_never_ran() {
-        assertNull(ReportService.resolve(null, null, null, NOW, 2000));
+        assertNull(ReportService.resolve(null, null, null, NOW, 2000, 0));
     }
 
     @Test
@@ -70,7 +70,7 @@ public class ReportServiceTest {
         JobDetail job = job(NOW - 5_000, null);
         Report previous = stored(ReportStatus.DONE, NOW - 100_000, 3);
 
-        Report report = ReportService.resolve(previous, job, null, NOW, 1500);
+        Report report = ReportService.resolve(previous, job, null, NOW, 1500, 0);
 
         assertEquals(ReportStatus.RUNNING, report.getStatus());
         assertEquals(NOW - 5_000, report.getStarted().getTimeInMillis());
@@ -83,7 +83,7 @@ public class ReportServiceTest {
         JobDetail job = job(NOW - 5_000, null);
         Report running = stored(ReportStatus.RUNNING, NOW - 5_000, 7);
 
-        assertSame(running, ReportService.resolve(running, job, null, NOW, 2000));
+        assertSame(running, ReportService.resolve(running, job, null, NOW, 2000, 0));
     }
 
     @Test
@@ -91,7 +91,7 @@ public class ReportServiceTest {
         JobDetail job = job(NOW - 60_000, NOW - 50_000);
         Report done = stored(ReportStatus.LIMIT_REACHED, NOW - 60_000, 2000);
 
-        assertSame(done, ReportService.resolve(done, null, job, NOW, 2000));
+        assertSame(done, ReportService.resolve(done, null, job, NOW, 2000, 0));
     }
 
     @Test
@@ -99,8 +99,8 @@ public class ReportServiceTest {
         JobDetail job = job(NOW - 30_000, NOW - 1_000);
         Report running = stored(ReportStatus.RUNNING, NOW - 30_000, 12);
 
-        assertSame(running, ReportService.resolve(running, null, job, NOW, 2000));
-        assertEquals(ReportStatus.RUNNING, ReportService.resolve(null, null, job, NOW, 2000).getStatus());
+        assertSame(running, ReportService.resolve(running, null, job, NOW, 2000, 0));
+        assertEquals(ReportStatus.RUNNING, ReportService.resolve(null, null, job, NOW, 2000, 0).getStatus());
     }
 
     @Test
@@ -108,11 +108,11 @@ public class ReportServiceTest {
         JobDetail job = job(NOW - 600_000, NOW - 500_000);
         Report running = stored(ReportStatus.RUNNING, NOW - 600_000, 12);
 
-        Report report = ReportService.resolve(running, null, job, NOW, 2000);
+        Report report = ReportService.resolve(running, null, job, NOW, 2000, 0);
 
         assertEquals(ReportStatus.FAILED, report.getStatus());
         assertEquals(12, report.getItemCount());
-        assertEquals(ReportStatus.FAILED, ReportService.resolve(null, null, job, NOW, 2000).getStatus());
+        assertEquals(ReportStatus.FAILED, ReportService.resolve(null, null, job, NOW, 2000, 0).getStatus());
     }
 
     @Test
@@ -120,7 +120,7 @@ public class ReportServiceTest {
         JobDetail job = job(NOW - 600_000, NOW - 500_000);
         Report other = stored(ReportStatus.DONE, NOW - 100_000, 4);
 
-        Report report = ReportService.resolve(other, null, job, NOW, 2000);
+        Report report = ReportService.resolve(other, null, job, NOW, 2000, 0);
 
         assertEquals(ReportStatus.FAILED, report.getStatus());
         assertEquals(0, report.getItemCount());
@@ -134,15 +134,26 @@ public class ReportServiceTest {
         Report older = new Report(ReportStatus.DONE, "default", calendar(NOW - 700_000), calendar(NOW - 650_000), null,
                 2000, 20, Collections.emptyList());
 
-        assertSame(done, ReportService.resolve(done, null, job, NOW, 2000));
-        assertEquals(ReportStatus.FAILED, ReportService.resolve(older, null, job, NOW, 2000).getStatus());
+        assertSame(done, ReportService.resolve(done, null, job, NOW, 2000, 0));
+        assertEquals(ReportStatus.FAILED, ReportService.resolve(older, null, job, NOW, 2000, 0).getStatus());
+    }
+
+    @Test
+    public void GIVEN_a_site_created_after_the_report_and_the_job_WHEN_resolving_THEN_the_report_of_the_deleted_site_is_ignored() {
+        JobDetail job = job(NOW - 600_000, NOW - 500_000);
+        Report done = stored(ReportStatus.DONE, NOW - 600_000, 20);
+        long siteCreated = NOW - 60_000;
+
+        assertNull(ReportService.resolve(done, null, job, NOW, 2000, siteCreated));
+        assertNull(ReportService.resolve(null, job(NOW - 600_000, null), null, NOW, 2000, siteCreated));
+        assertSame(done, ReportService.resolve(done, null, job, NOW, 2000, NOW - 900_000));
     }
 
     @Test
     public void GIVEN_a_running_report_and_no_job_WHEN_resolving_THEN_the_restart_of_the_processing_node_ended_it() {
         Report running = stored(ReportStatus.RUNNING, NOW - 60_000, 9);
 
-        Report report = ReportService.resolve(running, null, null, NOW, 2000);
+        Report report = ReportService.resolve(running, null, null, NOW, 2000, 0);
 
         assertEquals(ReportStatus.FAILED, report.getStatus());
         assertEquals(9, report.getItemCount());
@@ -177,8 +188,8 @@ public class ReportServiceTest {
         releaseFirst.countDown();
         firstRun.join(10_000);
         secondRun.join(10_000);
-        assertEquals(List.of("start a", "finish a FAILED"), first.calls);
-        assertEquals(List.of("start b", "finish b FAILED"), second.calls);
+        assertEquals(List.of("purge", "start a", "finish a FAILED"), first.calls);
+        assertEquals(List.of("purge", "start b", "finish b FAILED"), second.calls);
     }
 
     @Test
@@ -193,7 +204,7 @@ public class ReportServiceTest {
         } catch (IllegalStateException e) {
             assertEquals("broken", e.getMessage());
         }
-        assertEquals(List.of("start a", "finish a FAILED"), store.calls);
+        assertEquals(List.of("purge", "start a", "finish a FAILED"), store.calls);
     }
 
     @Test
@@ -222,7 +233,7 @@ public class ReportServiceTest {
 
         service(null).run("a", "default", calendar(NOW), store);
 
-        assertEquals(List.of("start a", "finish a FAILED"), store.calls);
+        assertEquals(List.of("purge", "start a", "finish a FAILED"), store.calls);
     }
 
     private static class RecordingStore implements ReportService.Store {
@@ -241,6 +252,12 @@ public class ReportServiceTest {
         @Override
         public void finish(String siteKey, ReportStatus status, List<ReportItem> items) throws RepositoryException {
             calls.add("finish " + siteKey + " " + status);
+        }
+
+        @Override
+        public List<String> deleteReportsOfDeletedSites() {
+            calls.add("purge");
+            return Collections.emptyList();
         }
     }
 

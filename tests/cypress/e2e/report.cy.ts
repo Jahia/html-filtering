@@ -1,6 +1,8 @@
-import {createUser, deleteSite, deleteUser, grantRoles} from '@jahia/cypress';
+import {createSite, createUser, deleteSite, deleteUser, grantRoles} from '@jahia/cypress';
 import {
     createReportSite,
+    deleteReport,
+    hasStoredReport,
     getReport,
     installConfig,
     installReportAboveCap,
@@ -152,6 +154,39 @@ describe('Test the HTML filtering report', () => {
         removeReportConfig();
     });
 
+    it('deletes the report of the site, and refuses it while a run of the site is pending', () => {
+        installSlowReport();
+        runReport(SITE_KEY, 'EDIT').then(response => {
+            expect(response.data.htmlFiltering.runReport).to.be.true;
+        });
+        deleteReport(SITE_KEY).then(response => {
+            expect(response.data.htmlFiltering.deleteReport).to.be.false;
+        });
+        waitForReport(SITE_KEY);
+        removeReportConfig();
+
+        deleteReport(SITE_KEY).then(response => {
+            expect(response.data.htmlFiltering.deleteReport).to.be.true;
+        });
+        getReport(SITE_KEY).then(response => {
+            expect(response.data.htmlFiltering.report).to.be.null;
+        });
+        hasStoredReport(SITE_KEY).should('eq', false);
+    });
+
+    it('removes the report of a deleted site at the next run', () => {
+        const GONE = 'testHtmlFilteringReportGone';
+        deleteSite(GONE);
+        removeStoredReport(GONE);
+        createSite(GONE, {locale: 'en', languages: 'en', serverName: 'localhost', templateSet: 'html-filtering-test-module'});
+        runReportAndWait(GONE, 'EDIT');
+        hasStoredReport(GONE).should('eq', true);
+        deleteSite(GONE);
+
+        runReportAndWait(SITE_KEY, 'EDIT');
+        hasStoredReport(GONE).should('eq', false);
+    });
+
     it('lets a server administrator read the report', () => {
         getReport(SITE_KEY, {}, {username: USER_SERVER_ADMIN, password: PASSWORD}).then(response => {
             expect(response.errors).to.be.undefined;
@@ -168,6 +203,10 @@ describe('Test the HTML filtering report', () => {
         getReport(SITE_KEY, {}, editor).then(response => {
             expect(response.errors?.[0]?.message).to.match(/permission/i);
             expect(response.data?.htmlFiltering?.report).to.not.be.ok;
+        });
+        deleteReport(SITE_KEY, editor).then(response => {
+            expect(response.errors?.[0]?.message).to.match(/permission/i);
+            expect(response.data?.htmlFiltering?.deleteReport).to.not.be.true;
         });
     });
 });

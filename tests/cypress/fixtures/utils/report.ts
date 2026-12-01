@@ -15,6 +15,27 @@ export const runReport = (siteKey: string, workspace: string = null, user: {user
 };
 
 /**
+ * Corresponds to the GraphQL endpoint "deleteReport" under "HTMLFilteringMutation". See GqlHtmlFilteringMutation#deleteReport()
+ */
+export const deleteReport = (siteKey: string, user: {username: string, password: string} = undefined) => {
+    return cy.apolloClient(user).apollo({
+        mutationFile: 'graphql/report/deleteReport.graphql',
+        variables: {siteKey},
+        errorPolicy: 'all'
+    });
+};
+
+/** Yields whether the JCR holds a stored report for the site, read as root. */
+export const hasStoredReport = (siteKey: string) => {
+    return cy.apolloClient().apollo({
+        queryFile: 'graphql/report/storedReport.graphql',
+        variables: {path: `/settings/htmlFilteringReports/${siteKey}`},
+        fetchPolicy: 'no-cache',
+        errorPolicy: 'all'
+    }).then(response => Boolean(response?.data?.jcr?.nodeByPath));
+};
+
+/**
  * Corresponds to the GraphQL endpoint "report" under "HTMLFilteringQuery". See GqlHtmlFilteringQuery#report()
  */
 export const getReport = (siteKey: string, filters: {path?: string, markup?: string, offset?: number, limit?: number} = {}, user: {username: string, password: string} = undefined) => {

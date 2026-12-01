@@ -270,7 +270,7 @@ public class ReportService {
 
     /**
      * Schedules a run of the report of the site, unless a report already runs on the platform, and removes the jobs of
-     * the previous runs of the site. The job stores the report, on the processing node.
+     * the previous runs of the site that ended. The job stores the report, on the processing node.
      *
      * @param workspace the name of the workspace to scan, <code>default</code> or <code>live</code>
      * @return <code>false</code> if a report already runs
@@ -282,7 +282,10 @@ public class ReportService {
         Scheduler scheduler = scheduler().getScheduler();
         String group = BackgroundJob.getGroupName(ReportJob.class);
         for (JobDetail previous : jobsOfSite(siteKey)) {
-            scheduler.deleteJob(previous.getName(), group);
+            // Another node can have scheduled a run in the meantime, and that run keeps its job.
+            if (!PENDING.contains(previous.getJobDataMap().getString(BackgroundJob.JOB_STATUS))) {
+                scheduler.deleteJob(previous.getName(), group);
+            }
         }
         JobDetail job = BackgroundJob.createJahiaJob("HTML filtering report of " + siteKey, ReportJob.class);
         job.getJobDataMap().put(ReportJob.SITE_KEY, siteKey);

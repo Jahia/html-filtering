@@ -27,7 +27,7 @@
       "LIMIT_REACHEDTitle": "Arrêté à la limite sur l'espace de travail {{workspace}}",
       "LIMIT_REACHED": "Le rapport s'est arrêté le {{date}} après avoir trouvé {{max}} éléments. D'autres contenus peuvent ne pas respecter les règles.",
       "FAILEDTitle": "Échec sur l'espace de travail {{workspace}}",
-      "FAILED": "Le rapport s'est arrêté sur une erreur le {{date}}, ou il s'est terminé sans enregistrer son résultat, par exemple au redémarrage du nœud de traitement. Le journal du nœud de traitement indique lequel."
+      "FAILED": "L'exécution démarrée le {{started}} ne s'est pas terminée. Elle s'est arrêtée sur une erreur, ou elle s'est terminée sans enregistrer son résultat, par exemple au redémarrage du nœud de traitement. Le journal du nœud de traitement indique lequel."
     },
     "alreadyRunningTitle": "Un rapport est déjà en cours",
     "alreadyRunning": "Un seul rapport s'exécute à la fois sur la plateforme. Relancez le rapport quand le rapport en cours est terminé.",
@@ -61,6 +61,7 @@
     "runFailedTitle": "Le rapport n'a pas démarré",
     "runFailed": "Une erreur s'est produite au démarrage du rapport. Réessayez, ou lisez le journal du serveur.",
     "exportFailedTitle": "L'export a échoué",
-    "exportFailed": "Une erreur s'est produite lors de l'export du rapport. Réessayez, ou lisez le journal du serveur."
+    "exportFailed": "Une erreur s'est produite lors de l'export du rapport. Réessayez, ou lisez le journal du serveur.",
+    "actionAccessDenied": "Vous n'avez pas la permission d'exécuter ou d'exporter le rapport de filtrage HTML de ce site."
   }
 }

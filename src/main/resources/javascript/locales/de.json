@@ -27,7 +27,7 @@
       "LIMIT_REACHEDTitle": "Am Limit gestoppt im Arbeitsbereich {{workspace}}",
       "LIMIT_REACHED": "Der Bericht wurde am {{date}} nach {{max}} Einträgen gestoppt. Weitere Inhalte können die Regeln verletzen.",
       "FAILEDTitle": "Fehlgeschlagen im Arbeitsbereich {{workspace}}",
-      "FAILED": "Der Bericht wurde am {{date}} wegen eines Fehlers gestoppt, oder er endete, ohne sein Ergebnis zu speichern, zum Beispiel beim Neustart des Verarbeitungsknotens. Das Protokoll des Verarbeitungsknotens nennt den Grund."
+      "FAILED": "Der am {{started}} gestartete Lauf wurde nicht abgeschlossen. Er wurde wegen eines Fehlers gestoppt, oder er endete, ohne sein Ergebnis zu speichern, zum Beispiel beim Neustart des Verarbeitungsknotens. Das Protokoll des Verarbeitungsknotens nennt den Grund."
     },
     "alreadyRunningTitle": "Ein Bericht läuft bereits",
     "alreadyRunning": "Auf der Plattform läuft jeweils nur ein Bericht. Führen Sie den Bericht erneut aus, wenn der laufende Bericht beendet ist.",
@@ -61,6 +61,7 @@
     "runFailedTitle": "Der Bericht wurde nicht gestartet",
     "runFailed": "Beim Starten des Berichts ist ein Fehler aufgetreten. Versuchen Sie es erneut, oder lesen Sie das Protokoll des Servers.",
     "exportFailedTitle": "Der Export ist fehlgeschlagen",
-    "exportFailed": "Beim Exportieren des Berichts ist ein Fehler aufgetreten. Versuchen Sie es erneut, oder lesen Sie das Protokoll des Servers."
+    "exportFailed": "Beim Exportieren des Berichts ist ein Fehler aufgetreten. Versuchen Sie es erneut, oder lesen Sie das Protokoll des Servers.",
+    "actionAccessDenied": "Sie haben keine Berechtigung, den HTML-Filterbericht dieser Site auszuführen oder zu exportieren."
   }
 }

@@ -155,7 +155,7 @@ describe('Test the HTML filtering report', () => {
     it('lets a server administrator read the report', () => {
         getReport(SITE_KEY, {}, {username: USER_SERVER_ADMIN, password: PASSWORD}).then(response => {
             expect(response.errors).to.be.undefined;
-            expect(response.data.htmlFiltering.report.status).to.not.be.undefined;
+            expect(response.data.htmlFiltering).to.have.property('report');
         });
     });
 

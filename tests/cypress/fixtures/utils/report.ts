@@ -62,7 +62,7 @@ export const installReportAboveCap = () => installConfig(`configs/report/above-c
 /** Reads one node per batch, with a pause of 3 seconds, so that a run lasts long enough to start a second one. */
 export const installSlowReport = () => installConfig(`configs/report/slow/${REPORT_CONFIG_PID}.cfg`);
 
-/** Removes the stored report of the site, which a deletion of the site keeps. */
+/** Removes the stored report of the site and the jobs of its runs, which a deletion of the site keeps. */
 export const removeStoredReport = (siteKey: string) => {
     executeGroovy('groovy/removeStoredReport.groovy', {SITE_KEY: siteKey});
 };

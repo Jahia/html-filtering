@@ -27,7 +27,7 @@
       "LIMIT_REACHEDTitle": "Stopped at the limit on the workspace {{workspace}}",
       "LIMIT_REACHED": "The report stopped on {{date}} once it found {{max}} items. More content may break the rules.",
       "FAILEDTitle": "Failed on the workspace {{workspace}}",
-      "FAILED": "The report stopped on an error on {{date}}, or it ended without storing its result, for example on a restart of the processing node. The log of the processing node tells which."
+      "FAILED": "The run that started on {{started}} did not complete. It stopped on an error, or it ended without storing its result, for example on a restart of the processing node. The log of the processing node tells which."
     },
     "alreadyRunningTitle": "A report is already running",
     "alreadyRunning": "Only one report runs at a time on the platform. Run the report again once the current one ends.",
@@ -61,6 +61,7 @@
     "runFailedTitle": "The report did not start",
     "runFailed": "An error occurred while starting the report. Try again, or read the log of the server.",
     "exportFailedTitle": "The export failed",
-    "exportFailed": "An error occurred while exporting the report. Try again, or read the log of the server."
+    "exportFailed": "An error occurred while exporting the report. Try again, or read the log of the server.",
+    "actionAccessDenied": "You do not have the permission to run or export the HTML filtering report of this site."
   }
 }

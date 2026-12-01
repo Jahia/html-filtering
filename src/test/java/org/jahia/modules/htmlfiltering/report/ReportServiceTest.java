@@ -1,20 +1,28 @@
 package org.jahia.modules.htmlfiltering.report;
 
+import org.jahia.modules.htmlfiltering.PolicyResolver;
 import org.jahia.services.scheduler.BackgroundJob;
 import org.junit.Test;
 import org.quartz.JobDetail;
 
+import javax.jcr.RepositoryException;
 import java.lang.annotation.Annotation;
+import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 public class ReportServiceTest {
 
@@ -62,12 +70,12 @@ public class ReportServiceTest {
         JobDetail job = job(NOW - 5_000, null);
         Report previous = stored(ReportStatus.DONE, NOW - 100_000, 3);
 
-        Report report = ReportService.resolve(previous, job, null, NOW, 2000);
+        Report report = ReportService.resolve(previous, job, null, NOW, 1500);
 
         assertEquals(ReportStatus.RUNNING, report.getStatus());
         assertEquals(NOW - 5_000, report.getStarted().getTimeInMillis());
         assertEquals(0, report.getItemCount());
-        assertEquals(2000, report.getMaxItems());
+        assertEquals(1500, report.getMaxItems());
     }
 
     @Test
@@ -139,6 +147,123 @@ public class ReportServiceTest {
         assertEquals(ReportStatus.FAILED, report.getStatus());
         assertEquals(9, report.getItemCount());
         assertNull(report.getFinished());
+    }
+
+    @Test
+    public void GIVEN_a_run_in_progress_WHEN_a_second_run_starts_THEN_it_waits_for_the_end_of_the_first() throws Exception {
+        ReportService service = service(null);
+        CountDownLatch firstStarted = new CountDownLatch(1);
+        CountDownLatch releaseFirst = new CountDownLatch(1);
+        RecordingStore first = new RecordingStore() {
+            @Override
+            public void start(String siteKey, String workspace, Calendar jobCreated, int maxItems) {
+                super.start(siteKey, workspace, jobCreated, maxItems);
+                firstStarted.countDown();
+                try {
+                    releaseFirst.await(10, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        };
+        RecordingStore second = new RecordingStore();
+        Thread firstRun = runInThread(service, "a", first);
+        assertTrue(firstStarted.await(10, TimeUnit.SECONDS));
+
+        Thread secondRun = runInThread(service, "b", second);
+        secondRun.join(500);
+        assertTrue("the second run starts before the first one ends", second.calls.isEmpty());
+
+        releaseFirst.countDown();
+        firstRun.join(10_000);
+        secondRun.join(10_000);
+        assertEquals(List.of("start a", "finish a FAILED"), first.calls);
+        assertEquals(List.of("start b", "finish b FAILED"), second.calls);
+    }
+
+    @Test
+    public void GIVEN_a_run_that_fails_WHEN_it_ends_THEN_the_report_is_stored_as_failed_and_the_error_is_thrown() throws Exception {
+        PolicyResolver resolver = mock(PolicyResolver.class);
+        when(resolver.resolvePolicy("a", "default")).thenThrow(new IllegalStateException("broken"));
+        RecordingStore store = new RecordingStore();
+
+        try {
+            service(resolver).run("a", "default", calendar(NOW), store);
+            fail("the run must throw the error of the scan");
+        } catch (IllegalStateException e) {
+            assertEquals("broken", e.getMessage());
+        }
+        assertEquals(List.of("start a", "finish a FAILED"), store.calls);
+    }
+
+    @Test
+    public void GIVEN_a_run_that_fails_and_a_store_that_fails_WHEN_it_ends_THEN_the_error_of_the_run_keeps_the_store_error() throws Exception {
+        PolicyResolver resolver = mock(PolicyResolver.class);
+        when(resolver.resolvePolicy("a", "default")).thenThrow(new IllegalStateException("broken"));
+        RecordingStore store = new RecordingStore() {
+            @Override
+            public void finish(String siteKey, ReportStatus status, List<ReportItem> items) throws RepositoryException {
+                throw new RepositoryException("store down");
+            }
+        };
+
+        try {
+            service(resolver).run("a", "default", calendar(NOW), store);
+            fail("the run must throw the error of the scan");
+        } catch (IllegalStateException e) {
+            assertEquals("broken", e.getMessage());
+            assertEquals("store down", e.getSuppressed()[0].getMessage());
+        }
+    }
+
+    @Test
+    public void GIVEN_no_policy_for_the_site_WHEN_running_THEN_the_report_is_stored_as_failed_and_not_as_clean() throws Exception {
+        RecordingStore store = new RecordingStore();
+
+        service(null).run("a", "default", calendar(NOW), store);
+
+        assertEquals(List.of("start a", "finish a FAILED"), store.calls);
+    }
+
+    private static class RecordingStore implements ReportService.Store {
+        final List<String> calls = Collections.synchronizedList(new ArrayList<>());
+
+        @Override
+        public void start(String siteKey, String workspace, Calendar jobCreated, int maxItems) {
+            calls.add("start " + siteKey);
+        }
+
+        @Override
+        public void progress(String siteKey, int itemCount) {
+            calls.add("progress " + siteKey);
+        }
+
+        @Override
+        public void finish(String siteKey, ReportStatus status, List<ReportItem> items) throws RepositoryException {
+            calls.add("finish " + siteKey + " " + status);
+        }
+    }
+
+    /**
+     * @param resolver the resolver of the policy, or <code>null</code> for a resolver that finds no policy
+     */
+    private static ReportService service(PolicyResolver resolver) {
+        ReportService service = new ReportService();
+        service.setPolicyResolver(resolver != null ? resolver : mock(PolicyResolver.class));
+        service.activate(config(2000, 100, 0));
+        return service;
+    }
+
+    private static Thread runInThread(ReportService service, String siteKey, ReportService.Store store) {
+        Thread thread = new Thread(() -> {
+            try {
+                service.run(siteKey, "default", calendar(NOW), store);
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        thread.start();
+        return thread;
     }
 
     private static JobDetail job(long created, Long ended) {

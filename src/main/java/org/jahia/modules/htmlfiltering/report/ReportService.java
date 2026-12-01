@@ -96,6 +96,34 @@ public class ReportService {
      */
     private static final ReentrantLock RUN_LOCK = new ReentrantLock();
 
+    /**
+     * Where a run writes its report. The job writes to the JCR, and the tests write elsewhere.
+     */
+    interface Store {
+        void start(String siteKey, String workspace, Calendar jobCreated, int maxItems) throws RepositoryException;
+
+        void progress(String siteKey, int itemCount) throws RepositoryException;
+
+        void finish(String siteKey, ReportStatus status, List<ReportItem> items) throws RepositoryException;
+    }
+
+    private static final Store JCR_STORE = new Store() {
+        @Override
+        public void start(String siteKey, String workspace, Calendar jobCreated, int maxItems) throws RepositoryException {
+            ReportStore.start(siteKey, workspace, jobCreated, maxItems);
+        }
+
+        @Override
+        public void progress(String siteKey, int itemCount) throws RepositoryException {
+            ReportStore.progress(siteKey, itemCount);
+        }
+
+        @Override
+        public void finish(String siteKey, ReportStatus status, List<ReportItem> items) throws RepositoryException {
+            ReportStore.finish(siteKey, status, items);
+        }
+    };
+
     private PolicyResolver policyResolver;
     private volatile Config config;
 
@@ -151,8 +179,8 @@ public class ReportService {
     }
 
     /**
-     * Reads the last run of the report of the site, and whether a run waits or runs on the platform, with one read of
-     * the job store.
+     * Reads the last run of the report of the site, and whether a run waits or runs on the platform. It reads the
+     * triggers once, then the jobs of the site when none of them is pending.
      */
     public Lookup lookUp(String siteKey) throws RepositoryException, SchedulerException {
         List<JobDetail> pending = findPendingJobs();
@@ -311,36 +339,43 @@ public class ReportService {
      * @param jobCreated the creation time of the job of the run
      */
     void run(String siteKey, String workspace, Calendar jobCreated) throws RepositoryException, InterruptedException {
+        run(siteKey, workspace, jobCreated, JCR_STORE);
+    }
+
+    void run(String siteKey, String workspace, Calendar jobCreated, Store store) throws RepositoryException, InterruptedException {
         RUN_LOCK.lockInterruptibly();
         try {
-            scanAndStore(siteKey, workspace, jobCreated);
+            scanAndStore(siteKey, workspace, jobCreated, store);
         } finally {
             RUN_LOCK.unlock();
         }
     }
 
-    private void scanAndStore(String siteKey, String workspace, Calendar jobCreated) throws RepositoryException, InterruptedException {
+    private void scanAndStore(String siteKey, String workspace, Calendar jobCreated, Store store)
+            throws RepositoryException, InterruptedException {
         Config current = config;
         int maxItems = maxItems(current);
         long start = System.currentTimeMillis();
         logger.info("Starting the HTML filtering report of the site {} in the workspace {}", siteKey, workspace);
-        ReportStore.start(siteKey, workspace, jobCreated, maxItems);
+        store.start(siteKey, workspace, jobCreated, maxItems);
         try {
             Policy policy = policyResolver.resolvePolicy(siteKey, workspace);
-            ReportScanner scanner = new ReportScanner(policy, maxItems, batchSize(current), pauseMillis(current));
-            if (policy != null) {
-                scanner.scan(siteKey, workspace, itemCount -> ReportStore.progress(siteKey, itemCount));
-            } else {
-                logger.info("No HTML filtering policy applies to the site {} in the workspace {}, so the report finds no item",
+            if (policy == null) {
+                // A report with no item would read as a clean site, while nothing was checked.
+                logger.warn("No HTML filtering policy applies to the site {} in the workspace {}, so the report cannot check it",
                         siteKey, workspace);
+                store.finish(siteKey, ReportStatus.FAILED, Collections.emptyList());
+                return;
             }
-            ReportStore.finish(siteKey, scanner.isLimitReached() ? ReportStatus.LIMIT_REACHED : ReportStatus.DONE, scanner.getItems());
+            ReportScanner scanner = new ReportScanner(policy, maxItems, batchSize(current), pauseMillis(current));
+            scanner.scan(siteKey, workspace, itemCount -> store.progress(siteKey, itemCount));
+            store.finish(siteKey, scanner.isLimitReached() ? ReportStatus.LIMIT_REACHED : ReportStatus.DONE, scanner.getItems());
             logger.info("The HTML filtering report of the site {} found {} items in {} ms", siteKey, scanner.getItems().size(),
                     System.currentTimeMillis() - start);
         } catch (RepositoryException | RuntimeException | InterruptedException e) {
             logger.error("The HTML filtering report of the site {} failed on the workspace {}", siteKey, workspace, e);
             try {
-                ReportStore.finish(siteKey, ReportStatus.FAILED, Collections.emptyList());
+                store.finish(siteKey, ReportStatus.FAILED, Collections.emptyList());
             } catch (RepositoryException | RuntimeException storeError) {
                 e.addSuppressed(storeError);
             }

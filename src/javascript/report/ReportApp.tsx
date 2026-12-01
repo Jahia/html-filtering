@@ -75,6 +75,7 @@ const RunState = ({ report, hasError, locale }: RunStateProps) => {
     count: report.itemCount,
     max: report.maxItems,
     date: formatDate(report.finished ?? report.started, locale),
+    started: formatDate(report.started, locale),
   };
   const variant = { RUNNING: "info", DONE: "neutral", LIMIT_REACHED: "warning", FAILED: "danger" } as const;
   return (
@@ -104,7 +105,7 @@ const ActionErrorBanner = ({ actionError }: Readonly<{ actionError: ActionError 
       data-sel-role="report-action-error"
       data-sel-action={actionError.action}
       >
-          {actionError.isAccessDenied ? t("report.accessDenied") : t(`report.${actionError.action}Failed`)}
+          {actionError.isAccessDenied ? t("report.actionAccessDenied") : t(`report.${actionError.action}Failed`)}
       </Banner>
   );
 };

@@ -56,6 +56,9 @@ export const runReportAndWait = (siteKey: string, workspace: string = null) => {
 
 export const installReportLimit = () => installConfig(`configs/report/limit/${REPORT_CONFIG_PID}.cfg`);
 
+/** Asks for more items than a report may hold. */
+export const installReportAboveCap = () => installConfig(`configs/report/above-cap/${REPORT_CONFIG_PID}.cfg`);
+
 /** Reads one node per batch, with a pause of 3 seconds, so that a run lasts long enough to start a second one. */
 export const installSlowReport = () => installConfig(`configs/report/slow/${REPORT_CONFIG_PID}.cfg`);
 

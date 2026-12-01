@@ -247,7 +247,7 @@ The PID `org.jahia.modules.htmlfiltering.report` sets the limits of the report, 
 
 | Key | Default | Purpose |
 | --- | --- | --- |
-| `maxItems` | `500` | The report stops once it finds this number of items. |
+| `maxItems` | `2000` | The report stops once it finds this number of items. A value outside 1 to 2000 falls back to 2000, and the module logs a warning. |
 | `batchSize` | `100` | The number of content nodes that the report reads between two pauses. |
 | `pauseMillis` | `100` | The pause between two batches, in milliseconds. A longer pause leaves more resources to editors and visitors. |
 

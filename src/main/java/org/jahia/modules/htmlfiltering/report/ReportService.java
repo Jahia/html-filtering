@@ -38,10 +38,15 @@ public class ReportService {
 
     private static final Logger logger = LoggerFactory.getLogger(ReportService.class);
 
+    /**
+     * The most items a report holds, whatever its configuration says.
+     */
+    static final int MAX_ITEMS = 2000;
+
     @ObjectClassDefinition(name = "HTML filtering report", description = "Limits of the HTML filtering report")
     public @interface Config {
-        @AttributeDefinition(name = "Maximum number of items", description = "The report stops once it finds this number of items")
-        int maxItems() default 500;
+        @AttributeDefinition(name = "Maximum number of items", description = "The report stops once it finds this number of items, at most 2000")
+        int maxItems() default MAX_ITEMS;
 
         @AttributeDefinition(name = "Batch size", description = "The number of content nodes the report reads between two pauses")
         int batchSize() default 100;
@@ -69,7 +74,20 @@ public class ReportService {
     @Activate
     @Modified
     public void activate(Config config) {
+        if (config.maxItems() != maxItems(config)) {
+            logger.warn("The HTML filtering report ignores maxItems={} of the configuration org.jahia.modules.htmlfiltering.report, "
+                    + "and stops at {} items: a report holds 1 to {} items", config.maxItems(), MAX_ITEMS, MAX_ITEMS);
+        }
         this.config = config;
+    }
+
+    /**
+     * @return the configured number of items at which a report stops, or {@link #MAX_ITEMS} if the configuration is out
+     * of range
+     */
+    static int maxItems(Config config) {
+        int value = config.maxItems();
+        return value < 1 || value > MAX_ITEMS ? MAX_ITEMS : value;
     }
 
     /**
@@ -105,13 +123,13 @@ public class ReportService {
             return report;
         }
         return new Report(ReportStatus.RUNNING, job.getJobDataMap().getString(ReportJob.WORKSPACE), created(job), null,
-                config.maxItems(), 0, Collections.emptyList());
+                maxItems(config), 0, Collections.emptyList());
     }
 
     private Report failed(Report report, JobDetail job) {
         boolean ownRun = report != null && isRunOf(report, job);
         return new Report(ReportStatus.FAILED, job.getJobDataMap().getString(ReportJob.WORKSPACE),
-                ownRun ? report.getStarted() : created(job), null, ownRun ? report.getMaxItems() : config.maxItems(),
+                ownRun ? report.getStarted() : created(job), null, ownRun ? report.getMaxItems() : maxItems(config),
                 ownRun ? report.getItemCount() : 0, Collections.emptyList());
     }
 
@@ -210,12 +228,13 @@ public class ReportService {
      */
     void run(String siteKey, String workspace) throws RepositoryException, InterruptedException {
         Config current = config;
+        int maxItems = maxItems(current);
         long start = System.currentTimeMillis();
         logger.info("Starting the HTML filtering report of the site {} in the workspace {}", siteKey, workspace);
-        ReportStore.start(siteKey, workspace, current.maxItems());
+        ReportStore.start(siteKey, workspace, maxItems);
         try {
             Policy policy = policyResolver.resolvePolicy(siteKey, workspace);
-            ReportScanner scanner = new ReportScanner(policy, current.maxItems(), current.batchSize(), current.pauseMillis());
+            ReportScanner scanner = new ReportScanner(policy, maxItems, current.batchSize(), current.pauseMillis());
             if (policy != null) {
                 scanner.scan(siteKey, workspace, itemCount -> ReportStore.progress(siteKey, itemCount));
             }

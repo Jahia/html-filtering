@@ -3,6 +3,7 @@ import {
     createReportSite,
     getReport,
     installConfig,
+    installReportAboveCap,
     installReportLimit,
     installSlowReport,
     reportConfig,
@@ -94,6 +95,14 @@ describe('Test the HTML filtering report', () => {
             expect(report.status).to.equal('LIMIT_REACHED');
             expect(report.maxItems).to.equal(1);
             expect(report.items.totalCount).to.equal(1);
+        });
+        removeReportConfig();
+    });
+
+    it('stops at 2000 items when the configuration asks for more', () => {
+        installReportAboveCap();
+        runReportAndWait(SITE_KEY, 'EDIT').then(report => {
+            expect(report.maxItems).to.equal(2000);
         });
         removeReportConfig();
     });

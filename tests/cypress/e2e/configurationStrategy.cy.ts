@@ -70,10 +70,14 @@ describe('Test the configuration strategy used by the HTML filtering module', ()
         modifyAndExpectGlobalDefault();
     });
 
-    it('when no configuration is provided, valid HTML should be accepted using the global default strategy', () => {
+    it('when no configuration is provided, valid HTML passes the rules of the global default configuration', () => {
         modifyContent(PATH, HTML_TEXT_VALID);
         getContent(PATH).then(result => {
             expect(result.data.jcr.nodeByPath.property.value).to.be.equal(HTML_TEXT_VALID);
+        });
+        graphqlValidate(HTML_TEXT_VALID, SITE_KEY, 'EDIT').its('data.htmlFiltering.validate').should(res => {
+            expect(res.safe).to.be.true;
+            expect(res.sanitizedHtml).to.equal(HTML_TEXT_VALID);
         });
     });
 

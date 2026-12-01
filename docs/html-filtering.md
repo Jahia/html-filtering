@@ -124,7 +124,7 @@ On a platform with existing content, check the content against the rules before 
 1.  Install and start the module. The module changes no content.
 2.  Check the existing HTML content against the rules, for example with the `validate` query of the [GraphQL API](#graphql-api). Fix the content or the rules until the content passes.
 3.  In the `karaf/etc` folder of a Jahia node, copy `org.jahia.modules.htmlfiltering.global.default.yml` to `org.jahia.modules.htmlfiltering.global.custom.yml`.
-4.  In the copy, delete the first line, `# Do not edit - Configuration file provided by module, any change will be lost`.
+4.  In the copy, delete the comment lines above `htmlFiltering:`, from `# Do not edit - Configuration file provided by module, any change will be lost` down. These lines describe the global default configuration.
 5.  In the copy, set the strategies. For example, set `REJECT` in `editWorkspace` and `SANITIZE` in `liveWorkspace`:
 
     ```yaml
@@ -363,7 +363,7 @@ Version 2 introduces a three-tier configuration system designed to make updates 
 
 - Global default configuration: `org.jahia.modules.htmlfiltering.global.default.yml`
   - Installed automatically with the module
-  - Contains recommended security settings
+  - Contains the recommended rules. Since v4, its strategy is `DISABLED` in both workspaces
   - Should not be modified as it will be overwritten with each module update
 - Global custom configuration: `org.jahia.modules.htmlfiltering.global.custom.yml`
   - New in v2
@@ -373,7 +373,7 @@ Version 2 introduces a three-tier configuration system designed to make updates 
   - Highest priority
   - Only applies to the specific site
 
-This new tiered approach allows the module to always ship with the latest recommended security settings in the global default configuration while giving administrators the ability to customize settings without risk of losing their changes during updates.
+This new tiered approach allows the module to always ship with the latest recommended rules in the global default configuration while giving administrators the ability to customize settings without risk of losing their changes during updates.
 
 When migrating from v1 to v2:
 
@@ -517,7 +517,7 @@ Additionally, v2 removes several configuration-related GraphQL APIs that were pr
 1.  **Review your existing v1 configuration files**
 
     - Identify all custom configurations you have in place
-    - Note that v1 always used the SANITIZE strategy by default
+    - Note that v1 always used the SANITIZE strategy by default. Since v4, the global default configuration uses `DISABLED`, so to keep the v1 behavior, create a global custom configuration with `SANITIZE`, as [Turning on HTML filtering](#turning-on-html-filtering) states
 
 2.  **Create new v2 configuration files**
 
@@ -527,7 +527,7 @@ Additionally, v2 removes several configuration-related GraphQL APIs that were pr
     - Define your format definitions if you need custom patterns
     - Restructure your configuration according to the v2 format with workspace-specific sections
     - Choose appropriate strategies for each workspace (`SANITIZE` to maintain v1 behavior or `REJECT` for stricter validation)
-    - Note that the v2 global default configuration includes new options (`process`, `skip`, `skipOnPermissions`) with values that make it behave just like v1 did. These options don't need to be changed for basic migration but are available for additional customization if needed.
+    - Note that the v2 global default configuration includes new options (`process`, `skip`, `skipOnPermissions`) with values that make it filter the same properties as v1 did. These options don't need to be changed for basic migration but are available for additional customization if needed.
 
 3.  **Update GraphQL API calls**
 

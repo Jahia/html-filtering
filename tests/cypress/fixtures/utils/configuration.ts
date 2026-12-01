@@ -25,6 +25,36 @@ export const removeGlobalCustomConfig = () => {
     waitForConfigProvisioning();
 };
 
+/**
+ * Installs the rules of the global default configuration, as the module deployed it, as the global custom configuration
+ * with the given strategies. The global default configuration uses the DISABLED strategy, so a spec that tests its
+ * rules on a save installs them with a strategy that validates or sanitizes.
+ * @param editStrategy - strategy of the edit workspace
+ * @param liveStrategy - strategy of the live workspace
+ */
+export const installGlobalDefaultRules = (editStrategy: 'REJECT' | 'SANITIZE', liveStrategy: 'REJECT' | 'SANITIZE') => {
+    removeGlobalCustomConfig();
+    // Use cy.executeGroovy, which yields the result of the script, unlike the executeGroovy function
+    cy.executeGroovy('groovy/installGlobalDefaultRules.groovy', {EDIT_STRATEGY: editStrategy, LIVE_STRATEGY: liveStrategy}).then(result => {
+        expect(result, 'the global default rules are installed as the global custom configuration').to.equal('.installed');
+    });
+    waitForConfigProvisioning();
+    expectGlobalCustomStrategies(editStrategy, liveStrategy);
+};
+
+// Retries, since the module may load the configuration after the provisioning delay
+const expectGlobalCustomStrategies = (editStrategy: string, liveStrategy: string, attempts = 5) => {
+    cy.executeGroovy('groovy/assertGlobalCustomStrategies.groovy', {EDIT_STRATEGY: editStrategy, LIVE_STRATEGY: liveStrategy}).then(result => {
+        if (result !== '.installed' && attempts > 1) {
+            // eslint-disable-next-line cypress/no-unnecessary-waiting
+            cy.wait(2000);
+            expectGlobalCustomStrategies(editStrategy, liveStrategy, attempts - 1);
+        } else {
+            expect(result, 'the module resolves the strategies of the global custom configuration').to.equal('.installed');
+        }
+    });
+};
+
 export const removeSiteConfig = siteKey => {
     executeGroovy('groovy/removeConfig.groovy', {PID: 'org.jahia.modules.htmlfiltering.site', IDENTIFIER: siteKey});
     waitForConfigProvisioning();

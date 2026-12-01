@@ -1,5 +1,16 @@
 import {addNode, createSite, deleteSite} from '@jahia/cypress';
-import {expectHtmlValidationError, getContent, installConfig, modifyContent, removeGlobalCustomConfig, removeSiteConfig, readYAMLConfig, installYAMLConfig} from '../fixtures/utils';
+import {
+    expectHtmlValidationError,
+    getContent,
+    graphqlValidate,
+    installConfig,
+    installGlobalDefaultRules,
+    modifyContent,
+    removeGlobalCustomConfig,
+    removeSiteConfig,
+    readYAMLConfig,
+    installYAMLConfig
+} from '../fixtures/utils';
 
 describe('Test explicit properties declaration', () => {
     const SPEC_NAME = Cypress.spec.name.split('.')[0];
@@ -24,6 +35,8 @@ describe('Test explicit properties declaration', () => {
     const HTML_TEXT = '<h1 id="@invalid">H1 Header</h1> | <p id="abc" class="myClass">my text</p><script>alert(document.location)</script>';
     const EXPECTED_HTML_TEXT_WITH_PER_SITE = '<h1>H1 Header</h1> | <p class="myClass">my text</p>';
     const EXPECTED_HTML_TEXT_WITH_GLOBAL_CUSTOM = 'H1 Header | <p id="abc">my text</p>';
+    // Only the rules of the global default configuration keep both the id and the class of <p>
+    const EXPECTED_HTML_PART_WITH_GLOBAL_DEFAULT_RULES = '<p id="abc" class="myClass">my text</p>';
 
     const modifyAndValidate = (path: string, htmlText: string, expectedHtmlText: string) => {
         modifyContent(path, htmlText);
@@ -33,13 +46,23 @@ describe('Test explicit properties declaration', () => {
     };
 
     /**
-     * Verifies that the global default REJECT strategy is active: submitting the invalid HTML_TEXT
-     * must produce a validation error, proving that the (invalid) site config was ignored and the
-     * global default was applied instead.
+     * Verifies that the REJECT strategy of the global custom configuration is active: submitting the invalid HTML_TEXT
+     * must produce a validation error, proving that the (invalid) site config was ignored and the next configuration
+     * in the chain was applied instead.
      */
     const modifyAndExpectRejection = (path: string) => {
         modifyContent(path, HTML_TEXT).then(result => {
             expectHtmlValidationError(result);
+        });
+    };
+
+    const modifyAndExpectGlobalDefault = (path: string, siteKey: string) => {
+        // Reset the content first, so that a save that is wrongly rejected cannot leave the expected value in place
+        modifyContent(path, '');
+        modifyAndValidate(path, HTML_TEXT, HTML_TEXT);
+        graphqlValidate(HTML_TEXT, siteKey, 'EDIT').its('data.htmlFiltering.validate').should(res => {
+            expect(res.safe).to.be.false;
+            expect(res.sanitizedHtml).to.contain(EXPECTED_HTML_PART_WITH_GLOBAL_DEFAULT_RULES);
         });
     };
 
@@ -74,12 +97,14 @@ describe('Test explicit properties declaration', () => {
      * Nested describe blocks are used to group test cases logically.
      */
 
-    describe('If REQUIRED properties are either INVALID or MISSING in per-site config, then global.default config should be processed instead', () => {
-        before(() => initializeSite(SITES[0].KEY));
-        beforeEach(() => {
-            removeSiteConfig(SITES[0].KEY);
-            removeGlobalCustomConfig();
+    describe('If REQUIRED properties are either INVALID or MISSING in per-site config, then the next config in the chain should be processed instead', () => {
+        before(() => {
+            initializeSite(SITES[0].KEY);
+            // The global default configuration uses the DISABLED strategy, so a global custom configuration rejects instead
+            installGlobalDefaultRules('REJECT', 'SANITIZE');
         });
+        beforeEach(() => removeSiteConfig(SITES[0].KEY));
+        after(() => removeGlobalCustomConfig());
 
         it('Config is rejected if liveWorkspace is MISSING', () => {
             cy.step(`Install INVALID "site-${SITES[0].KEY}" config`, () => {
@@ -89,7 +114,7 @@ describe('Test explicit properties declaration', () => {
                 });
             });
 
-            cy.step('Modify RichText content and make sure global.default REJECT strategy is applied', () => {
+            cy.step('Modify RichText content and make sure global.custom REJECT strategy is applied', () => {
                 modifyAndExpectRejection(SITES[0].NODE_PATH);
             });
         });
@@ -103,7 +128,7 @@ describe('Test explicit properties declaration', () => {
                 });
             });
 
-            cy.step('Modify RichText content and make sure global.default REJECT strategy is applied', () => {
+            cy.step('Modify RichText content and make sure global.custom REJECT strategy is applied', () => {
                 modifyAndExpectRejection(SITES[0].NODE_PATH);
             });
         });
@@ -116,7 +141,7 @@ describe('Test explicit properties declaration', () => {
                 });
             });
 
-            cy.step('Modify RichText content and make sure global.default REJECT strategy is applied', () => {
+            cy.step('Modify RichText content and make sure global.custom REJECT strategy is applied', () => {
                 modifyAndExpectRejection(SITES[0].NODE_PATH);
             });
         });
@@ -129,7 +154,7 @@ describe('Test explicit properties declaration', () => {
                 });
             });
 
-            cy.step('Modify RichText content and make sure global.default REJECT strategy is applied', () => {
+            cy.step('Modify RichText content and make sure global.custom REJECT strategy is applied', () => {
                 modifyAndExpectRejection(SITES[0].NODE_PATH);
             });
         });
@@ -142,7 +167,7 @@ describe('Test explicit properties declaration', () => {
                 });
             });
 
-            cy.step('Modify RichText content and make sure global.default REJECT strategy is applied', () => {
+            cy.step('Modify RichText content and make sure global.custom REJECT strategy is applied', () => {
                 modifyAndExpectRejection(SITES[0].NODE_PATH);
             });
         });
@@ -155,7 +180,7 @@ describe('Test explicit properties declaration', () => {
                 });
             });
 
-            cy.step('Modify RichText content and make sure global.default REJECT strategy is applied', () => {
+            cy.step('Modify RichText content and make sure global.custom REJECT strategy is applied', () => {
                 modifyAndExpectRejection(SITES[0].NODE_PATH);
             });
         });
@@ -168,7 +193,7 @@ describe('Test explicit properties declaration', () => {
                 });
             });
 
-            cy.step('Modify RichText content and make sure global.default REJECT strategy is applied', () => {
+            cy.step('Modify RichText content and make sure global.custom REJECT strategy is applied', () => {
                 modifyAndExpectRejection(SITES[0].NODE_PATH);
             });
         });
@@ -291,12 +316,12 @@ describe('Test explicit properties declaration', () => {
                 });
             });
 
-            cy.step('Modify RichText content in site-1 and make sure global.default REJECT strategy is applied', () => {
-                modifyAndExpectRejection(SITES[0].NODE_PATH);
+            cy.step('Modify RichText content in site-1 and make sure global.default config is applied', () => {
+                modifyAndExpectGlobalDefault(SITES[0].NODE_PATH, SITES[0].KEY);
             });
 
-            cy.step('Modify RichText content in site-2 and make sure global.default REJECT strategy is applied', () => {
-                modifyAndExpectRejection(SITES[1].NODE_PATH);
+            cy.step('Modify RichText content in site-2 and make sure global.default config is applied', () => {
+                modifyAndExpectGlobalDefault(SITES[1].NODE_PATH, SITES[1].KEY);
             });
         });
 

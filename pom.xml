@@ -42,7 +42,7 @@
         <jahia-depends>graphql-dxm-provider,app-shell=4.0,jcontent=3.8.1</jahia-depends>
         <node.version>v22.14.0</node.version>
         <yarn.build.arguments>yarn build</yarn.build.arguments>
-        <jahia-module-signature>MCwCFF6ol7yJmYoh6kbILfLe906tcWTMAhQbI/49fMOW3QqDjZ9LbqKemEE/iA==</jahia-module-signature>
+        <jahia-module-signature>MCwCFAir/DG8s7xEQUpnaaB5GtYya5OrAhQL4JezFWs4Nue9l/2nTcWMBVarGw==</jahia-module-signature>
     </properties>
 
     <repositories>

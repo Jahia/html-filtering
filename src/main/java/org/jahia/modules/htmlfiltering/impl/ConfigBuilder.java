@@ -73,7 +73,7 @@ public class ConfigBuilder {
 
             logger.debug("html-filtering configuration model loaded: {}", configModel);
             Config config = buildFromModel(configModel);
-            logDisabledStrategy(config, readConfigurationName(properties));
+            logDisabledStrategy(config, readConfigurationName(properties), logger);
             return config;
         } catch (Exception e) {
             // Globally catch any exceptions happening during the building process
@@ -86,17 +86,6 @@ public class ConfigBuilder {
      * Logs the workspaces of the given configuration that use the {@link Strategy#DISABLED} strategy.
      * The log is a warning, except for the global default configuration: its DISABLED strategy is the default
      * state of the module, so it logs an information instead of a warning on every start.
-     *
-     * @param config            the configuration to check
-     * @param configurationName the name of the configuration, used in the log
-     * @return the names of the workspaces that use the {@link Strategy#DISABLED} strategy
-     */
-    static List<String> logDisabledStrategy(Config config, String configurationName) {
-        return logDisabledStrategy(config, configurationName, logger);
-    }
-
-    /**
-     * Same as {@link #logDisabledStrategy(Config, String)}, with the logger to write to.
      *
      * @param config            the configuration to check
      * @param configurationName the name of the configuration, used in the log

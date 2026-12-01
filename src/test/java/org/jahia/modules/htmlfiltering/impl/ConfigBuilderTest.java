@@ -229,7 +229,7 @@ public class ConfigBuilderTest {
         configModel.getLiveWorkspace().setStrategy(liveStrategy);
         Config config = buildFromModel(configModel);
 
-        List<String> disabledWorkspaces = ConfigBuilder.logDisabledStrategy(config, "org.jahia.modules.htmlfiltering.global.custom");
+        List<String> disabledWorkspaces = ConfigBuilder.logDisabledStrategy(config, "org.jahia.modules.htmlfiltering.global.custom", recordLevels(new ArrayList<>()));
 
         List<String> expected = expectedWorkspaces.isEmpty() ? Collections.emptyList() : Arrays.asList(expectedWorkspaces.split(" "));
         assertEquals(expected, disabledWorkspaces);

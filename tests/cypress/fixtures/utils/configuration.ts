@@ -32,7 +32,7 @@ export const removeGlobalCustomConfig = () => {
  * @param editStrategy - strategy of the edit workspace
  * @param liveStrategy - strategy of the live workspace
  */
-export const installGlobalDefaultRules = (editStrategy: 'REJECT' | 'SANITIZE' = 'REJECT', liveStrategy: 'REJECT' | 'SANITIZE' = 'SANITIZE') => {
+export const installGlobalDefaultRules = (editStrategy: 'REJECT' | 'SANITIZE', liveStrategy: 'REJECT' | 'SANITIZE') => {
     removeGlobalCustomConfig();
     // Use cy.executeGroovy, which yields the result of the script, unlike the executeGroovy function
     cy.executeGroovy('groovy/installGlobalDefaultRules.groovy', {EDIT_STRATEGY: editStrategy, LIVE_STRATEGY: liveStrategy}).then(result => {

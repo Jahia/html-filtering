@@ -107,7 +107,7 @@ The strategy setting defines how the module handles HTML content with potentiall
 
 - `SANITIZE`: Automatically removes invalid markup when content is saved (recommended for `liveWorkspace` in which direct feedback may not be available).
 - `REJECT`: Validates content and rejects the save operation if invalid markup is found (recommended for `editWorkspace`). A content is considered invalid if it contains tags and/or attributes that got removed after being sanitized by the module.
-- `DISABLED`: Neither validates nor sanitizes content when it is saved. The HTML is stored unchanged in that workspace. The rules of the configuration still apply to the [GraphQL API](#graphql-api). With these rules, you can check the existing content before the module changes or rejects anything. The global default configuration uses `DISABLED` in both workspaces.
+- `DISABLED`: Neither validates nor sanitizes content when it is saved. The HTML is stored unchanged in that workspace. The rules of the configuration still apply to the [GraphQL API](#graphql-api). With these rules, you can check the existing content before the module changes or rejects anything.
 
 The value of `strategy` is case-insensitive.
 
@@ -119,7 +119,7 @@ The priority chain still applies with `DISABLED`. For example, a site configurat
 
 ##### Turning on HTML filtering
 
-The module filters no HTML content until a global custom or a site configuration selects `REJECT` or `SANITIZE`. On a platform with existing content, check the content against the rules before you turn on HTML filtering:
+On a platform with existing content, check the content against the rules before you turn on HTML filtering:
 
 1.  Install and start the module. The module changes no content.
 2.  Check the existing HTML content against the rules, for example with the `validate` query of the [GraphQL API](#graphql-api). Fix the content or the rules until the content passes.
@@ -141,7 +141,7 @@ The module filters no HTML content until a global custom or a site configuration
 7.  Put the copy in the `karaf/etc` folder of each Jahia node. The module enforces the strategies as soon as it loads the configuration.
 8.  Check that the log contains no error about the configuration. If the configuration is invalid, the module ignores it, and the global default configuration applies.
 
-A global custom configuration replaces the global default configuration as a whole, so the copy must contain all the rules. Site configurations override the global custom configuration. To turn on HTML filtering for one site only, name the copy `org.jahia.modules.htmlfiltering.site-<SITE_KEY>.yml` instead.
+A global custom configuration replaces the global default configuration as a whole, so the copy must contain all the rules. To turn on HTML filtering for one site only, name the copy `org.jahia.modules.htmlfiltering.site-<SITE_KEY>.yml` instead.
 
 ##### Sanitization
 
@@ -324,10 +324,9 @@ After the upgrade, a site that uses the global default configuration gets no HTM
 
 To keep the v3 behavior, create a global custom configuration before you upgrade the module:
 
-1.  In the `karaf/etc` folder of a Jahia node, copy `org.jahia.modules.htmlfiltering.global.default.yml` to `org.jahia.modules.htmlfiltering.global.custom.yml`. The v3 file uses `REJECT` in `editWorkspace` and `SANITIZE` in `liveWorkspace`.
-2.  In the copy, delete the first line, `# Do not edit - Configuration file provided by module, any change will be lost`.
-3.  Put the copy in the `karaf/etc` folder of each Jahia node.
-4.  Upgrade the module.
+1.  Follow steps 3 and 4 of [Turning on HTML filtering](#turning-on-html-filtering). Keep the strategies of the copy, because the v3 file uses `REJECT` in `editWorkspace` and `SANITIZE` in `liveWorkspace`.
+2.  Put the copy in the `karaf/etc` folder of each Jahia node.
+3.  Upgrade the module.
 
 The global custom configuration keeps the rules of v3. To use the rules of v4, follow [Turning on HTML filtering](#turning-on-html-filtering) after the upgrade.
 

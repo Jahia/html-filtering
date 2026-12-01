@@ -10,16 +10,13 @@ Config defaultConfig = configService.getConfig("org.jahia.modules.htmlfiltering.
 Config customConfig = configService.getConfig("org.jahia.modules.htmlfiltering.global.custom")
 
 // the raw properties are the flattened YAML keys, such as htmlFiltering.editWorkspace.process[0]
-Map<String, String> properties = customConfig.getRawProperties()
-properties.keySet().removeIf { it.startsWith(prefix) }
-defaultConfig.getRawProperties().each { key, value ->
-    if (key.startsWith(prefix)) {
-        properties.put(key, value)
-    }
-}
-if (properties.isEmpty()) {
+Map<String, String> rules = defaultConfig.getRawProperties().findAll { key, value -> key.startsWith(prefix) }
+if (rules.isEmpty()) {
     throw new IllegalStateException("The global default configuration has no html-filtering property")
 }
+Map<String, String> properties = customConfig.getRawProperties()
+properties.keySet().removeIf { it.startsWith(prefix) }
+properties.putAll(rules)
 properties.put(prefix + "editWorkspace.strategy", "EDIT_STRATEGY")
 properties.put(prefix + "liveWorkspace.strategy", "LIVE_STRATEGY")
 customConfig.setFormat("YAML")

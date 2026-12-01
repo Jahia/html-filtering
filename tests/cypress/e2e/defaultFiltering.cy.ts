@@ -2,8 +2,7 @@ import {addNode, createSite, deleteSite} from '@jahia/cypress';
 import {expectHtmlValidationError, getContent, installGlobalDefaultRules, modifyContent, removeGlobalCustomConfig} from '../fixtures/utils';
 
 /**
- * Test scenarios for default filtering cases: the rules of the global default configuration, with the REJECT strategy
- * in the edit workspace, since the global default configuration uses the DISABLED strategy
+ * Test scenarios for default filtering cases
  */
 describe('Default HTML filtering', () => {
     const SITE_KEY = 'testHtmlFiltering';

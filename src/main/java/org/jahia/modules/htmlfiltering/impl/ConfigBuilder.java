@@ -92,6 +92,18 @@ public class ConfigBuilder {
      * @return the names of the workspaces that use the {@link Strategy#DISABLED} strategy
      */
     static List<String> logDisabledStrategy(Config config, String configurationName) {
+        return logDisabledStrategy(config, configurationName, logger);
+    }
+
+    /**
+     * Same as {@link #logDisabledStrategy(Config, String)}, with the logger to write to.
+     *
+     * @param config            the configuration to check
+     * @param configurationName the name of the configuration, used in the log
+     * @param log               the logger to write to
+     * @return the names of the workspaces that use the {@link Strategy#DISABLED} strategy
+     */
+    static List<String> logDisabledStrategy(Config config, String configurationName, Logger log) {
         List<String> disabledWorkspaces = new ArrayList<>();
         if (config.getEditWorkspacePolicy().getStrategy() == Strategy.DISABLED) {
             disabledWorkspaces.add("editWorkspace");
@@ -103,30 +115,20 @@ public class ConfigBuilder {
             return disabledWorkspaces;
         }
         String workspaces = disabledWorkspaces.size() == 1 ? "this workspace" : "these workspaces";
-        if (warnsOnDisabledStrategy(configurationName)) {
-            logger.warn("The html-filtering configuration {} uses the DISABLED strategy in {}: HTML content saved in {} is neither validated nor sanitized",
+        if (GLOBAL_DEFAULT_CONFIGURATION_NAME.equals(configurationName)) {
+            log.info("The html-filtering configuration {} uses the DISABLED strategy in {}: unless a global custom or a site-specific configuration selects REJECT or SANITIZE, HTML content saved in {} is neither validated nor sanitized",
                     configurationName, disabledWorkspaces, workspaces);
         } else {
-            logger.info("The html-filtering configuration {} uses the DISABLED strategy in {}: unless a global custom or a site-specific configuration selects REJECT or SANITIZE, HTML content saved in {} is neither validated nor sanitized",
+            log.warn("The html-filtering configuration {} uses the DISABLED strategy in {}: HTML content saved in {} is neither validated nor sanitized",
                     configurationName, disabledWorkspaces, workspaces);
         }
         return disabledWorkspaces;
     }
 
-    /**
-     * Tells whether a configuration that uses the {@link Strategy#DISABLED} strategy logs a warning.
-     *
-     * @param configurationName the name of the configuration
-     * @return {@code false} for the global default configuration, {@code true} for any other configuration
-     */
-    static boolean warnsOnDisabledStrategy(String configurationName) {
-        return !GLOBAL_DEFAULT_CONFIGURATION_NAME.equals(configurationName);
-    }
-
-    private static String readConfigurationName(Dictionary<String, ?> properties) {
+    static String readConfigurationName(Dictionary<String, ?> properties) {
         Object fileName = properties.get("felix.fileinstall.filename");
         if (fileName != null) {
-            // the base name only, since Jahia stores a .yml configuration as a .yaml file
+            // the base name only, without the .yml or .yaml extension of the file
             return FilenameUtils.getBaseName(fileName.toString());
         }
         return String.valueOf(properties.get("service.pid"));

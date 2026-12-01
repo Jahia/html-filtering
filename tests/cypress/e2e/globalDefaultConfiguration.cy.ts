@@ -4,8 +4,6 @@ import {expectHtmlValidationError, installGlobalDefaultRules, mutateNodeProperty
 /**
  * Test scenarios for the global default configuration (org.jahia.modules.htmlfiltering.global.default.yml).
  * The goal is to test the global default configuration embedded by the bundle so Cypress E2E tests must be used (rather than unit tests).
- * The global default configuration uses the DISABLED strategy, so the spec installs its rules as the global custom configuration,
- * with the REJECT strategy in the edit workspace.
  */
 describe('Test global default configuration', () => {
     const SITE_KEY = 'testGlobalDefaultConfiguration';

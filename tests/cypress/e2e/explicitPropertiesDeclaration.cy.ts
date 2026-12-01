@@ -56,10 +56,6 @@ describe('Test explicit properties declaration', () => {
         });
     };
 
-    /**
-     * Verifies that the global default configuration applies: its DISABLED strategy stores HTML_TEXT unchanged, and its
-     * rules still apply in the GraphQL validate query.
-     */
     const modifyAndExpectGlobalDefault = (path: string, siteKey: string) => {
         // Reset the content first, so that a save that is wrongly rejected cannot leave the expected value in place
         modifyContent(path, '');

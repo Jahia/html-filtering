@@ -10,8 +10,8 @@ import {installConfig, mutateNodeProperty, removeGlobalCustomConfig} from '../fi
  *   - Disallowed tags/protocols result in tag/attribute removal (not a validation error)
  *   - The sanitizer normalizes and encodes certain characters in attribute values
  *
- * The rule set used here mirrors the global default configuration exactly; only the edit workspace
- * strategy is changed to SANITIZE via a global custom configuration override.
+ * The rule set used here mirrors the global default configuration exactly; a global custom configuration
+ * override uses it with the SANITIZE strategy, while the global default configuration uses DISABLED.
  */
 describe('Test sanitization behavior of the global default configuration rule set (with SANITIZE strategy)', () => {
     const SITE_KEY = 'testGlobalDefaultConfigSanitize';

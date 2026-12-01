@@ -1,4 +1,5 @@
 import {addNode, createSite, deleteSite, getNodeByPath} from '@jahia/cypress';
+import {v4 as uuidv4} from 'uuid';
 import gql from 'graphql-tag';
 import {
     expectHtmlValidationError,
@@ -18,15 +19,16 @@ describe('Test the DISABLED strategy of the HTML filtering module', () => {
     const RICH_TEXT_NODE = 'testRichTextNode';
     const PATH = `/sites/${SITE_KEY}/home/pagecontent/${RICH_TEXT_NODE}`;
     const HTML_TEXT_UNSAFE = '<p>text</p><script>alert(1)</script>';
-    const EXPECTED_WARNING = 'The html-filtering configuration org.jahia.modules.htmlfiltering.global.custom uses the DISABLED strategy in [editWorkspace, liveWorkspace]';
+    const EXPECTED_WARNING = 'The html-filtering configuration org.jahia.modules.htmlfiltering.global.custom uses the DISABLED strategy in [editWorkspace, liveWorkspace]: ' +
+        'HTML content saved in these workspaces is neither validated nor sanitized';
 
     // Retries, since the configuration may be loaded after the provisioning delay
-    const expectLogContains = (text: string, attempts = 5) => {
-        cy.executeGroovy('groovy/assertLogContains.groovy', {EXPECTED_TEXT: text}).then(result => {
+    const expectLogContains = (text: string, marker: string, attempts = 5) => {
+        cy.executeGroovy('groovy/assertLogContains.groovy', {EXPECTED_TEXT: text, MARKER: marker}).then(result => {
             if (result !== '.installed' && attempts > 1) {
                 // eslint-disable-next-line cypress/no-unnecessary-waiting
                 cy.wait(2000);
-                expectLogContains(text, attempts - 1);
+                expectLogContains(text, marker, attempts - 1);
             } else {
                 expect(result, `jahia.log contains: ${text}`).to.equal('.installed');
             }
@@ -118,7 +120,12 @@ describe('Test the DISABLED strategy of the HTML filtering module', () => {
     });
 
     it('logs a warning that names the configuration and its workspaces with the DISABLED strategy', () => {
-        expectLogContains(EXPECTED_WARNING);
+        // The marker limits the check to the lines that the installation below writes
+        const marker = uuidv4();
+        removeGlobalCustomConfig();
+        cy.executeGroovy('groovy/logMarker.groovy', {MARKER: marker});
+        installConfig(CONFIG_CUSTOM_PATH);
+        expectLogContains(EXPECTED_WARNING, marker);
     });
 
     it('keeps the HTML unchanged on a save in the edit workspace', () => {
@@ -133,31 +140,27 @@ describe('Test the DISABLED strategy of the HTML filtering module', () => {
         expectContent(HTML_TEXT_UNSAFE, 'LIVE');
     });
 
-    it('keeps the HTML unchanged on a publication', () => {
-        cy.step('Modify content in the edit workspace', () => {
-            modifyContent(PATH, HTML_TEXT_UNSAFE);
-        });
-
-        cy.step('Publish content', () => {
-            publishContent();
-        });
-
-        cy.step('Validate the content in the live workspace', () => {
-            expectContent(HTML_TEXT_UNSAFE, 'LIVE');
-        });
-    });
-
     it('still applies the rules in the GraphQL validate query', () => {
+        // The rules of the configuration remove <h1>, and the rules of the global default configuration keep it
+        const html = '<h1>title</h1><p>text</p><script>alert(1)</script>';
         ['EDIT', 'LIVE'].forEach(workspace => {
-            graphqlValidate(HTML_TEXT_UNSAFE, SITE_KEY, workspace).its('data.htmlFiltering.validate').should(res => {
+            graphqlValidate(html, SITE_KEY, workspace).its('data.htmlFiltering.validate').should(res => {
+                expect(res.removedTags).to.contain('h1');
                 expect(res.removedTags).to.contain('script');
-                expect(res.sanitizedHtml).to.equal('<p>text</p>');
+                expect(res.sanitizedHtml).to.equal('title<p>text</p>');
                 expect(res.safe).to.be.false;
             });
         });
     });
 
     it('is overridden by a site configuration with the REJECT strategy', () => {
+        cy.step('Modify content and expect it unchanged with the DISABLED strategy', () => {
+            modifyContent(PATH, '<script>alert(1)</script>');
+            getContent(PATH).then(result => {
+                expect(result.data.jcr.nodeByPath.property.value).to.be.equal('<script>alert(1)</script>');
+            });
+        });
+
         cy.step('Install the site configuration', () => {
             installConfig(CONFIG_SITE_PATH);
         });

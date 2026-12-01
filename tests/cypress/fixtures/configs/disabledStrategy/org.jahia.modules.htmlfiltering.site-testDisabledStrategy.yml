@@ -1,4 +1,4 @@
-# Site configuration that overrides the global custom configuration with the DISABLED strategy.
+# Site configuration whose REJECT strategy in editWorkspace overrides the DISABLED strategy of the global custom configuration.
 htmlFiltering:
   editWorkspace:
     strategy: REJECT

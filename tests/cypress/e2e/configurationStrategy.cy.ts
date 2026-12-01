@@ -23,10 +23,6 @@ describe('Test the configuration strategy used by the HTML filtering module', ()
     // Only the rules of the global default configuration keep both the id and the class of <p>
     const EXPECTED_HTML_PART_WITH_GLOBAL_DEFAULT_RULES = '<p id="abc" class="myClass">my text</p>';
 
-    /**
-     * Verifies that the global default configuration applies: its DISABLED strategy stores the invalid HTML text
-     * unchanged, and its rules still apply in the GraphQL validate query.
-     */
     const modifyAndExpectGlobalDefault = () => {
         // Reset the content first, so that a save that is wrongly rejected cannot leave the expected value in place
         modifyContent(PATH, '');

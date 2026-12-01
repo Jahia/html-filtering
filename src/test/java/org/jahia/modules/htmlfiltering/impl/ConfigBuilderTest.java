@@ -15,11 +15,13 @@ import org.jahia.modules.htmlfiltering.model.validation.constraints.RequiresTags
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.osgi.service.cm.ConfigurationException;
+import org.slf4j.Logger;
 
 import javax.validation.constraints.NotEmpty;
 import javax.validation.constraints.NotNull;
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -235,12 +237,63 @@ public class ConfigBuilderTest {
 
     @Test
     @Parameters({
-            "org.jahia.modules.htmlfiltering.global.default, false",
-            "org.jahia.modules.htmlfiltering.global.custom, true",
-            "org.jahia.modules.htmlfiltering.site-digitall, true",
+            "org.jahia.modules.htmlfiltering.global.default, info",
+            "org.jahia.modules.htmlfiltering.global.custom, warn",
+            "org.jahia.modules.htmlfiltering.site-digitall, warn",
     })
-    public void GIVEN_a_configuration_name_WHEN_checking_the_log_of_the_disabled_strategy_THEN_only_the_global_default_does_not_warn(String configurationName, boolean expectedWarning) {
-        assertEquals(expectedWarning, ConfigBuilder.warnsOnDisabledStrategy(configurationName));
+    public void GIVEN_a_config_with_the_disabled_strategy_WHEN_logging_THEN_only_the_global_default_logs_at_the_info_level(String configurationName, String expectedLevel) throws ConfigurationException {
+        ConfigModel configModel = TestHelper.buildConfigModel();
+        configModel.getEditWorkspace().setStrategy(PolicyModel.PolicyStrategy.DISABLED);
+        Config config = buildFromModel(configModel);
+        List<String> levels = new ArrayList<>();
+
+        ConfigBuilder.logDisabledStrategy(config, configurationName, recordLevels(levels));
+
+        assertEquals(Collections.singletonList(expectedLevel), levels);
+    }
+
+    @Test
+    public void GIVEN_a_config_without_the_disabled_strategy_WHEN_logging_THEN_nothing_is_logged() throws ConfigurationException {
+        Config config = buildFromModel(TestHelper.buildConfigModel());
+        List<String> levels = new ArrayList<>();
+
+        ConfigBuilder.logDisabledStrategy(config, "org.jahia.modules.htmlfiltering.global.custom", recordLevels(levels));
+
+        assertEquals(Collections.emptyList(), levels);
+    }
+
+    @Test
+    @Parameters({
+            "file:/var/jahia/karaf/etc/org.jahia.modules.htmlfiltering.global.default.yml",
+            "file:/var/jahia/karaf/etc/org.jahia.modules.htmlfiltering.global.default.yaml",
+    })
+    public void GIVEN_a_configuration_file_WHEN_reading_the_configuration_name_THEN_it_is_the_file_name_without_extension(String fileName) {
+        Dictionary<String, Object> properties = new Hashtable<>();
+        properties.put("felix.fileinstall.filename", fileName);
+        properties.put("service.pid", "org.jahia.modules.htmlfiltering.site.1234");
+
+        assertEquals("org.jahia.modules.htmlfiltering.global.default", ConfigBuilder.readConfigurationName(properties));
+    }
+
+    @Test
+    public void GIVEN_a_configuration_without_file_WHEN_reading_the_configuration_name_THEN_it_is_the_pid() {
+        Dictionary<String, Object> properties = new Hashtable<>();
+        properties.put("service.pid", "org.jahia.modules.htmlfiltering.global.custom");
+
+        assertEquals("org.jahia.modules.htmlfiltering.global.custom", ConfigBuilder.readConfigurationName(properties));
+    }
+
+    // Records the level of each log call, such as "warn" or "info"
+    private static Logger recordLevels(List<String> levels) {
+        return (Logger) Proxy.newProxyInstance(Logger.class.getClassLoader(), new Class<?>[]{Logger.class}, (proxy, method, args) -> {
+            if (method.getReturnType() == boolean.class) {
+                return true;
+            }
+            if (method.getReturnType() == void.class) {
+                levels.add(method.getName());
+            }
+            return null;
+        });
     }
 
     @Test

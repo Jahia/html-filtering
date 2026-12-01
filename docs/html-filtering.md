@@ -40,7 +40,7 @@ The module can be configured at three different levels, with a clear priority or
 
     Filename: `org.jahia.modules.htmlfiltering.global.default.yml`
 
-    Purpose: Provide a minimal recommended configuration. Installed automatically by the module (it should not be modified as it will be reinstalled with each module update).
+    Purpose: Provide the recommended rules. Installed automatically by the module (it should not be modified as it will be reinstalled with each module update).
 
     Strategy: `DISABLED` in both workspaces. The global default configuration neither validates nor sanitizes HTML content.
 
@@ -107,7 +107,7 @@ The strategy setting defines how the module handles HTML content with potentiall
 
 - `SANITIZE`: Automatically removes invalid markup when content is saved (recommended for `liveWorkspace` in which direct feedback may not be available).
 - `REJECT`: Validates content and rejects the save operation if invalid markup is found (recommended for `editWorkspace`). A content is considered invalid if it contains tags and/or attributes that got removed after being sanitized by the module.
-- `DISABLED`: Neither validates nor sanitizes content when it is saved. The HTML is stored unchanged in that workspace. The rules of the configuration still apply to the [GraphQL API](#graphql-api) and to the HTML filtering report. With these rules, you can measure the existing content before the module changes or rejects anything. The global default configuration uses `DISABLED` in both workspaces.
+- `DISABLED`: Neither validates nor sanitizes content when it is saved. The HTML is stored unchanged in that workspace. The rules of the configuration still apply to the [GraphQL API](#graphql-api). With these rules, you can check the existing content before the module changes or rejects anything. The global default configuration uses `DISABLED` in both workspaces.
 
 The value of `strategy` is case-insensitive.
 
@@ -119,10 +119,10 @@ The priority chain still applies with `DISABLED`. For example, a site configurat
 
 ##### Turning on HTML filtering
 
-The module filters no HTML content until a global custom or a site configuration selects `REJECT` or `SANITIZE`. On a platform with existing content, run the HTML filtering report before you turn on HTML filtering:
+The module filters no HTML content until a global custom or a site configuration selects `REJECT` or `SANITIZE`. On a platform with existing content, check the content against the rules before you turn on HTML filtering:
 
 1.  Install and start the module. The module changes no content.
-2.  Run the HTML filtering report. Fix the content or the rules until the report is acceptable.
+2.  Check the existing HTML content against the rules, for example with the `validate` query of the [GraphQL API](#graphql-api). Fix the content or the rules until the content passes.
 3.  In the `karaf/etc` folder of a Jahia node, copy `org.jahia.modules.htmlfiltering.global.default.yml` to `org.jahia.modules.htmlfiltering.global.custom.yml`.
 4.  In the copy, delete the first line, `# Do not edit - Configuration file provided by module, any change will be lost`.
 5.  In the copy, set the strategies. For example, set `REJECT` in `editWorkspace` and `SANITIZE` in `liveWorkspace`:
@@ -137,7 +137,7 @@ The module filters no HTML content until a global custom or a site configuration
         # Keep the other settings and the rules of the copy
     ```
 
-6.  If the report requires it, change the rules in the copy.
+6.  If the check requires it, change the rules in the copy.
 7.  Put the copy in the `karaf/etc` folder of each Jahia node. The module enforces the strategies as soon as it loads the configuration.
 8.  Check that the log contains no error about the configuration. If the configuration is invalid, the module ignores it, and the global default configuration applies.
 

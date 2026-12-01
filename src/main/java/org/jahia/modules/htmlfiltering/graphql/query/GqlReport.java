@@ -19,11 +19,9 @@ import java.util.stream.Collectors;
 public class GqlReport {
 
     private final Report report;
-    private final boolean running;
 
-    public GqlReport(Report report, boolean running) {
+    public GqlReport(Report report) {
         this.report = report;
-        this.running = running;
     }
 
     @GraphQLField
@@ -74,13 +72,6 @@ public class GqlReport {
         return (int) report.getItemCount();
     }
 
-    @GraphQLField
-    @GraphQLName("platformBusy")
-    @GraphQLNonNull
-    @GraphQLDescription("Whether a report runs on the platform, on this site or on another one")
-    public boolean isPlatformBusy() {
-        return running;
-    }
 
     @GraphQLField
     @GraphQLName("items")

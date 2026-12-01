@@ -15,8 +15,8 @@ type FilterChipProps = ChipState & Readonly<{
   /** The value as text. An empty text gives a dashed chip with no close button. */
   value: string;
   onClear: () => void;
-  /** The editor. A function gets a close of the editor that leaves the focus to a dialog, for a button that opens a picker. */
-  children: ReactNode | ((closeForDialog: () => void) => ReactNode);
+  /** The editor, which gets a close of the editor that leaves the focus to a dialog, for a button that opens a picker. */
+  children: (closeForDialog: () => void) => ReactNode;
 }>;
 
 export const FilterChip = ({ id, name, value, isOpen, onOpen, onClose, onClear, children }: FilterChipProps) => {
@@ -114,7 +114,7 @@ export const FilterChip = ({ id, name, value, isOpen, onOpen, onClose, onClear, 
             }}
               >
                   <MenuItem variant="title" label={name}/>
-                  {typeof children === "function" ? children(closeForDialog) : children}
+                  {children(closeForDialog)}
                   <div className={styles.menuFooter}>
                       <Button
                 variant="ghost"

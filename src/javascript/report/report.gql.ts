@@ -18,7 +18,6 @@ export type Report = {
   finished: string | null;
   maxItems: number;
   itemCount: number;
-  platformBusy: boolean;
   items: {
     totalCount: number;
     nodes: ReportItem[];
@@ -52,7 +51,6 @@ export const REPORT_QUERY = gql`
         finished
         maxItems
         itemCount
-        platformBusy
         items(path: $path, markup: $markup, offset: $offset, limit: $limit) {
           totalCount
           nodes {

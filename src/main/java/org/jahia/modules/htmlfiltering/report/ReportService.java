@@ -58,30 +58,6 @@ public class ReportService {
         long pauseMillis() default 100;
     }
 
-    /**
-     * The result of one read of the job store: the last run of a site, and whether a run waits or runs on the platform.
-     */
-    public static final class Lookup {
-        private final Report report;
-        private final boolean platformBusy;
-
-        Lookup(Report report, boolean platformBusy) {
-            this.report = report;
-            this.platformBusy = platformBusy;
-        }
-
-        /**
-         * @return the last run of the report of the site, or <code>null</code> if the report never ran on the site
-         */
-        public Report getReport() {
-            return report;
-        }
-
-        public boolean isPlatformBusy() {
-            return platformBusy;
-        }
-    }
-
     private static final Set<String> PENDING =
             Set.of(BackgroundJob.STATUS_ADDED, BackgroundJob.STATUS_SCHEDULED, BackgroundJob.STATUS_EXECUTING);
 
@@ -112,28 +88,8 @@ public class ReportService {
         List<String> deleteReportsOfDeletedSites() throws RepositoryException;
     }
 
-    private static final Store JCR_STORE = new Store() {
-        @Override
-        public void start(String siteKey, String workspace, Calendar jobCreated, int maxItems) throws RepositoryException {
-            ReportStore.start(siteKey, workspace, jobCreated, maxItems);
-        }
 
-        @Override
-        public void progress(String siteKey, int itemCount) throws RepositoryException {
-            ReportStore.progress(siteKey, itemCount);
-        }
-
-        @Override
-        public void finish(String siteKey, ReportStatus status, List<ReportItem> items) throws RepositoryException {
-            ReportStore.finish(siteKey, status, items);
-        }
-
-        @Override
-        public List<String> deleteReportsOfDeletedSites() throws RepositoryException {
-            return ReportStore.deleteReportsOfDeletedSites();
-        }
-    };
-
+    private final ReportStore store = new ReportStore();
     private PolicyResolver policyResolver;
     private volatile Config config;
 
@@ -189,16 +145,16 @@ public class ReportService {
     }
 
     /**
-     * Reads the last run of the report of the site, and whether a run waits or runs on the platform. It reads the
-     * triggers once, then the jobs of the site when none of them is pending.
+     * Reads the last run of the report of the site. It reads the triggers once, then the jobs of the site when none of
+     * them is pending.
+     *
+     * @return the last run, or <code>null</code> if the report never ran on the site
      */
-    public Lookup lookUp(String siteKey) throws RepositoryException, SchedulerException {
-        List<JobDetail> pending = findPendingJobs();
-        Optional<JobDetail> pendingOfSite = pending.stream().filter(job -> isOfSite(job, siteKey)).findFirst();
+    public Report getReport(String siteKey) throws RepositoryException, SchedulerException {
+        Optional<JobDetail> pendingOfSite = findPendingJobs().stream().filter(job -> isOfSite(job, siteKey)).findFirst();
         Optional<JobDetail> last = pendingOfSite.isPresent() ? Optional.empty() : findLastJob(siteKey);
-        Report report = resolve(ReportStore.read(siteKey), pendingOfSite.orElse(null), last.orElse(null),
-                System.currentTimeMillis(), maxItems(config), ReportStore.siteCreated(siteKey));
-        return new Lookup(report, !pending.isEmpty());
+        return resolve(store.read(siteKey), pendingOfSite.orElse(null), last.orElse(null),
+                System.currentTimeMillis(), maxItems(config), store.siteCreated(siteKey));
     }
 
     /**
@@ -325,7 +281,7 @@ public class ReportService {
             return false;
         }
         deleteJobsOfSite(siteKey);
-        ReportStore.delete(siteKey);
+        store.delete(siteKey);
         return true;
     }
 
@@ -384,7 +340,7 @@ public class ReportService {
      * @param jobCreated the creation time of the job of the run
      */
     void run(String siteKey, String workspace, Calendar jobCreated) throws RepositoryException, InterruptedException {
-        run(siteKey, workspace, jobCreated, JCR_STORE);
+        run(siteKey, workspace, jobCreated, store);
     }
 
     void run(String siteKey, String workspace, Calendar jobCreated, Store store) throws RepositoryException, InterruptedException {

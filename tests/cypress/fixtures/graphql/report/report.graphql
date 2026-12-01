@@ -7,7 +7,6 @@ query report($siteKey: String!, $path: String, $markup: String, $offset: Int, $l
             finished
             maxItems
             itemCount
-            platformBusy
             items(path: $path, markup: $markup, offset: $offset, limit: $limit) {
                 totalCount
                 nodes {

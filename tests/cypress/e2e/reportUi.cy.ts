@@ -151,7 +151,7 @@ describe('Test the page of the HTML filtering report', () => {
         runReport(SITE_KEY, 'EDIT').its('data.htmlFiltering.runReport').should('eq', true);
         cy.get('[data-sel-role="report-run"]').click();
         cy.get('[data-sel-role="report-run-start"]').click();
-        cy.get('[data-sel-role="report-already-running"]').should('be.visible');
+        cy.get('[data-sel-role="report-action-error"][data-sel-action="run"][data-sel-reason="running"]').should('be.visible');
         cy.get('[data-sel-role="report-state"]').should('have.attr', 'data-sel-state', 'RUNNING');
         waitForReport(SITE_KEY);
         removeReportConfig();

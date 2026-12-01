@@ -25,6 +25,7 @@ import org.jahia.modules.graphql.provider.dxm.osgi.annotations.GraphQLOsgiServic
 import org.jahia.modules.htmlfiltering.Policy;
 import org.jahia.modules.htmlfiltering.PolicyResolver;
 import org.jahia.modules.htmlfiltering.graphql.ReportAccess;
+import org.jahia.modules.htmlfiltering.report.Report;
 import org.jahia.modules.htmlfiltering.report.ReportService;
 import org.quartz.SchedulerException;
 
@@ -72,8 +73,8 @@ public class GqlHtmlFilteringQuery {
     public GqlReport report(@GraphQLName("siteKey") @GraphQLNonNull String siteKey) {
         String checkedSiteKey = ReportAccess.checkSite(siteKey);
         try {
-            ReportService.Lookup lookup = reportService.lookUp(checkedSiteKey);
-            return lookup.getReport() == null ? null : new GqlReport(lookup.getReport(), lookup.isPlatformBusy());
+            Report report = reportService.getReport(checkedSiteKey);
+            return report == null ? null : new GqlReport(report);
         } catch (RepositoryException | SchedulerException e) {
             throw new DataFetchingException(e);
         }

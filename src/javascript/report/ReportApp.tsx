@@ -47,7 +47,18 @@ type ActionError = Readonly<{ action: "run" | "export" | "delete"; reason: "fail
 const failure = (action: ActionError["action"], error: unknown): ActionError =>
   ({ action, reason: isAccessDenied(error) ? "accessDenied" : "failed" });
 
-const ACTION_MESSAGES = { failed: "", accessDenied: "report.actionAccessDenied", running: "report.deleteRunning" } as const;
+const actionTitle = ({ action, reason }: ActionError): string =>
+  action === "run" && reason === "running" ? "report.alreadyRunningTitle" : `report.${action}FailedTitle`;
+
+const actionMessage = ({ action, reason }: ActionError): string => {
+  if (reason === "accessDenied") {
+    return "report.actionAccessDenied";
+  }
+  if (reason === "running") {
+    return action === "run" ? "report.alreadyRunning" : "report.deleteRunning";
+  }
+  return `report.${action}Failed`;
+};
 
 const formatDate = (iso: string | null, locale: string): string =>
   iso ? new Date(iso).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" }) : "";
@@ -107,14 +118,14 @@ const ActionErrorBanner = ({ actionError }: Readonly<{ actionError: ActionError 
   }
   return (
       <Banner
-      title={t(`report.${actionError.action}FailedTitle`)}
+      title={t(actionTitle(actionError))}
       variant={actionError.reason === "running" ? "warning" : "danger"}
       role="alert"
       data-sel-role="report-action-error"
       data-sel-action={actionError.action}
       data-sel-reason={actionError.reason}
       >
-          {t(ACTION_MESSAGES[actionError.reason] || `report.${actionError.action}Failed`)}
+          {t(actionMessage(actionError))}
       </Banner>
   );
 };
@@ -211,7 +222,6 @@ const ReportPage = ({ siteKey, language }: ReportPageProps) => {
   const [itemsPerPage, setItemsPerPage] = useState(DEFAULT_ITEMS_PER_PAGE);
   const [filters, setFilters] = useState<Filters>({});
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [isAlreadyRunning, setIsAlreadyRunning] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [actionError, setActionError] = useState<ActionError | null>(null);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
@@ -262,7 +272,9 @@ const ReportPage = ({ siteKey, language }: ReportPageProps) => {
     setActionError(null);
     runReport({ variables: { siteKey, workspace } })
       .then(result => {
-        setIsAlreadyRunning(result.data?.htmlFiltering?.runReport === false);
+        if (result.data?.htmlFiltering?.runReport === false) {
+          setActionError({ action: "run", reason: "running" });
+        }
         setCurrentPage(1);
         refresh();
       })
@@ -357,11 +369,6 @@ const ReportPage = ({ siteKey, language }: ReportPageProps) => {
       }
       >
           <div className={styles.page}>
-              {isAlreadyRunning && (
-              <Banner title={t("report.alreadyRunningTitle")} variant="warning" role="alert" data-sel-role="report-already-running">
-                  {t("report.alreadyRunning")}
-              </Banner>
-          )}
               <ActionErrorBanner actionError={actionError}/>
               <RunState report={report} hasError={Boolean(error)} locale={uiLanguage}/>
               {hasEndedRun && report?.status !== "FAILED" && (

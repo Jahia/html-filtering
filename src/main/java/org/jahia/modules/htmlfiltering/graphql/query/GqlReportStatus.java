@@ -17,17 +17,6 @@ public enum GqlReportStatus {
     FAILED;
 
     static GqlReportStatus of(ReportStatus status) {
-        switch (status) {
-            case RUNNING:
-                return RUNNING;
-            case DONE:
-                return DONE;
-            case LIMIT_REACHED:
-                return LIMIT_REACHED;
-            case FAILED:
-                return FAILED;
-            default:
-                throw new IllegalArgumentException("Unknown report status " + status);
-        }
+        return valueOf(status.name());
     }
 }

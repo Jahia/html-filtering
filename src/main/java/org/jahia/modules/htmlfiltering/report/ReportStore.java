@@ -18,7 +18,7 @@ import java.util.List;
  * Stores the last run of the report of each site, in the default workspace under {@value #REPORTS_PATH}.
  * Every node of a cluster reads the same result, whatever node ran the report.
  */
-final class ReportStore {
+final class ReportStore implements ReportService.Store {
 
     static final String REPORTS_PATH = "/settings/htmlFilteringReports";
 
@@ -37,13 +37,11 @@ final class ReportStore {
     private static final TypeReference<List<ReportItem>> ITEM_LIST = new TypeReference<>() {
     };
 
-    private ReportStore() {
-    }
 
     /**
      * @return the last run of the report of the site, or <code>null</code> if the report never ran on the site
      */
-    static Report read(String siteKey) throws RepositoryException {
+    Report read(String siteKey) throws RepositoryException {
         JCRSessionWrapper session = session();
         String path = REPORTS_PATH + "/" + siteKey;
         if (!session.nodeExists(path)) {
@@ -65,7 +63,7 @@ final class ReportStore {
      * Replaces the last run of the report of the site with a run that starts. Only the job calls it, so a single
      * node of a cluster writes the report.
      */
-    static void start(String siteKey, String workspace, Calendar jobCreated, int maxItems) throws RepositoryException {
+    public void start(String siteKey, String workspace, Calendar jobCreated, int maxItems) throws RepositoryException {
         JCRSessionWrapper session = session();
         if (!session.nodeExists(REPORTS_PATH)) {
             session.getNode("/settings").addNode("htmlFilteringReports", REPORTS_TYPE);
@@ -87,13 +85,13 @@ final class ReportStore {
         session.save();
     }
 
-    static void progress(String siteKey, int itemCount) throws RepositoryException {
+    public void progress(String siteKey, int itemCount) throws RepositoryException {
         JCRSessionWrapper session = session();
         session.getNode(REPORTS_PATH + "/" + siteKey).setProperty(ITEM_COUNT, itemCount);
         session.save();
     }
 
-    static void finish(String siteKey, ReportStatus status, List<ReportItem> items) throws RepositoryException {
+    public void finish(String siteKey, ReportStatus status, List<ReportItem> items) throws RepositoryException {
         JCRSessionWrapper session = session();
         JCRNodeWrapper node = session.getNode(REPORTS_PATH + "/" + siteKey);
         node.setProperty(STATUS, status.name());
@@ -110,7 +108,7 @@ final class ReportStore {
     /**
      * Removes the stored report of the site, if any.
      */
-    static void delete(String siteKey) throws RepositoryException {
+    void delete(String siteKey) throws RepositoryException {
         JCRSessionWrapper session = session();
         String path = REPORTS_PATH + "/" + siteKey;
         if (session.nodeExists(path)) {
@@ -124,7 +122,7 @@ final class ReportStore {
      *
      * @return the keys of those sites
      */
-    static List<String> deleteReportsOfDeletedSites() throws RepositoryException {
+    public List<String> deleteReportsOfDeletedSites() throws RepositoryException {
         JCRSessionWrapper session = session();
         List<String> removed = new ArrayList<>();
         if (!session.nodeExists(REPORTS_PATH)) {
@@ -145,7 +143,7 @@ final class ReportStore {
     /**
      * @return the creation time of the site, in milliseconds, or 0 if the site does not exist
      */
-    static long siteCreated(String siteKey) throws RepositoryException {
+    long siteCreated(String siteKey) throws RepositoryException {
         JCRSessionWrapper session = session();
         String path = "/sites/" + siteKey;
         return session.nodeExists(path) && session.getNode(path).hasProperty(Constants.JCR_CREATED)

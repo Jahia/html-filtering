@@ -226,7 +226,7 @@ The report runs in the background on the processing node. The page shows the sta
 
 ### What the report lists
 
-The report checks the same properties as the filtering at save time, with the same rules: a `STRING` property with the `richtext` selector in the CND, that matches `process` and does not match `skip`. The report checks each value of a multiple property, and each language of the site. A value is not valid when the policy rejects at least one tag or one attribute, whatever the strategy of the policy.
+The report checks the same properties as the filtering at save time, which [Usage](#usage) describes. The report checks each value of a multiple property, and each language of the site. A value is not valid when the policy rejects at least one tag or one attribute, whatever the strategy of the policy.
 
 The report ignores `skipOnPermissions`, because a background scan has no user. Content that a privileged user saved with markup that the rules reject therefore appears in the report.
 
@@ -273,7 +273,6 @@ query Report($siteKey: String!, $path: String, $markup: String, $offset: Int, $l
       finished
       maxItems
       itemCount
-      platformBusy
       items(path: $path, markup: $markup, offset: $offset, limit: $limit) {
         totalCount
         nodes {

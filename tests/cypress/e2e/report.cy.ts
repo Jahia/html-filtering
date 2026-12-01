@@ -148,7 +148,6 @@ describe('Test the HTML filtering report', () => {
         getReport(SITE_KEY).then(response => {
             const report = response.data.htmlFiltering.report;
             expect(report.workspace).to.equal('EDIT');
-            expect(report.platformBusy).to.be.true;
         });
         waitForReport(SITE_KEY);
         removeReportConfig();

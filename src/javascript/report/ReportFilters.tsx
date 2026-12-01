@@ -8,19 +8,6 @@ import styles from "./ReportApp.module.css";
 
 type SetFilter = (id: FilterId, value: string) => void;
 
-type TypedEditorProps = Readonly<{ hint: string; picker?: ReactElement | false; children: ReactElement }>;
-
-/** The editor of a filter that takes a typed value or a picker choice. */
-const TypedEditor = ({ hint, picker, children }: TypedEditorProps) => (
-    <div className={`${styles.editorBody} ${styles.typedEditor}`}>
-        {children}
-        <Typography variant="caption" className={styles.secondary}>
-            {hint}
-        </Typography>
-        {picker}
-    </div>
-);
-
 type TextFilterProps = ChipState & Readonly<{
   id: FilterId;
   value: string;
@@ -55,7 +42,7 @@ const TextFilter = ({ id, value, placeholder, hint, onChange, picker, onClose, .
       onClear={() => onChange(id, "")}
       >
           {closeEditor => (
-              <TypedEditor hint={hint} picker={picker?.(closeEditor)}>
+              <div className={`${styles.editorBody} ${styles.typedEditor}`}>
                   <Input
             value={draft}
             placeholder={placeholder}
@@ -73,7 +60,11 @@ const TextFilter = ({ id, value, placeholder, hint, onChange, picker, onClose, .
               commit("");
             }}
           />
-              </TypedEditor>
+                  <Typography variant="caption" className={styles.secondary}>
+                      {hint}
+                  </Typography>
+                  {picker?.(closeEditor)}
+              </div>
       )}
       </FilterChip>
   );

@@ -9,7 +9,6 @@ import org.jahia.modules.graphql.provider.dxm.node.NodeQueryExtensions;
 import org.jahia.modules.htmlfiltering.report.Report;
 import org.jahia.modules.htmlfiltering.report.ReportCsv;
 import org.jahia.modules.htmlfiltering.report.ReportItem;
-import org.jahia.modules.htmlfiltering.report.ReportStatus;
 
 import java.util.Calendar;
 import java.util.List;
@@ -31,8 +30,8 @@ public class GqlReport {
     @GraphQLName("status")
     @GraphQLNonNull
     @GraphQLDescription("The state of the run")
-    public ReportStatus getStatus() {
-        return report.getStatus();
+    public GqlReportStatus getStatus() {
+        return GqlReportStatus.of(report.getStatus());
     }
 
     @GraphQLField
@@ -54,7 +53,7 @@ public class GqlReport {
 
     @GraphQLField
     @GraphQLName("finished")
-    @GraphQLDescription("The end of the run, in ISO 8601, or null while the report runs")
+    @GraphQLDescription("The end of the run, in ISO 8601, or null while the report runs and when a run ended without storing its end")
     public String getFinished() {
         return iso(report.getFinished());
     }

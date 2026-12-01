@@ -27,6 +27,7 @@ final class ReportStore {
     private static final String WORKSPACE = "workspace";
     private static final String STARTED = "started";
     private static final String FINISHED = "finished";
+    private static final String JOB_CREATED = "jobCreated";
     private static final String MAX_ITEMS = "maxItems";
     private static final String ITEM_COUNT = "itemCount";
     private static final String ITEMS = "items";
@@ -53,6 +54,7 @@ final class ReportStore {
                 node.getProperty(WORKSPACE).getString(),
                 node.getProperty(STARTED).getDate(),
                 node.hasProperty(FINISHED) ? node.getProperty(FINISHED).getDate() : null,
+                node.hasProperty(JOB_CREATED) ? node.getProperty(JOB_CREATED).getDate() : null,
                 node.getProperty(MAX_ITEMS).getLong(),
                 node.getProperty(ITEM_COUNT).getLong(),
                 node.hasProperty(ITEMS) ? parse(node.getProperty(ITEMS).getString()) : Collections.emptyList());
@@ -62,7 +64,7 @@ final class ReportStore {
      * Replaces the last run of the report of the site with a run that starts. Only the job calls it, so a single
      * node of a cluster writes the report.
      */
-    static void start(String siteKey, String workspace, int maxItems) throws RepositoryException {
+    static void start(String siteKey, String workspace, Calendar jobCreated, int maxItems) throws RepositoryException {
         JCRSessionWrapper session = session();
         if (!session.nodeExists(REPORTS_PATH)) {
             session.getNode("/settings").addNode("htmlFilteringReports", REPORTS_TYPE);
@@ -78,6 +80,7 @@ final class ReportStore {
         node.setProperty(STATUS, ReportStatus.RUNNING.name());
         node.setProperty(WORKSPACE, workspace);
         node.setProperty(STARTED, Calendar.getInstance());
+        node.setProperty(JOB_CREATED, jobCreated);
         node.setProperty(MAX_ITEMS, maxItems);
         node.setProperty(ITEM_COUNT, 0L);
         session.save();

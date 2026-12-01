@@ -34,8 +34,12 @@ type ReportRow = {
   markups: string;
 };
 
-const isAccessDenied = (error: ApolloError): boolean =>
-  error.graphQLErrors.some(e => /AccessDenied|permission/i.test(e.message ?? ""));
+const isAccessDenied = (error: unknown): boolean =>
+  Array.isArray((error as Partial<ApolloError> | null)?.graphQLErrors) &&
+  (error as ApolloError).graphQLErrors.some(e => /AccessDenied|permission/i.test(e.message ?? ""));
+
+/** An action of the page that failed, and whether the server refused it for a missing permission. */
+type ActionError = Readonly<{ action: "run" | "export"; isAccessDenied: boolean }>;
 
 const formatDate = (iso: string | null, locale: string): string =>
   iso ? new Date(iso).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" }) : "";
@@ -51,11 +55,14 @@ const downloadCsv = (csv: string, siteKey: string) => {
   URL.revokeObjectURL(url);
 };
 
-type RunStateProps = Readonly<{ report: Report | null | undefined; locale: string }>;
+type RunStateProps = Readonly<{ report: Report | null | undefined; hasError: boolean; locale: string }>;
 
-/** The workspace and the state of the last run. */
-const RunState = ({ report, locale }: RunStateProps) => {
+/** The workspace and the state of the last run, unless a failed read leaves the state unknown. */
+const RunState = ({ report, hasError, locale }: RunStateProps) => {
   const { t } = useTranslation(NAMESPACE);
+  if (!report && hasError) {
+    return null;
+  }
   if (!report) {
     return (
         <Banner title={t("report.state.neverTitle")} variant="neutral" data-sel-role="report-state" data-sel-state="NEVER">
@@ -79,6 +86,25 @@ const RunState = ({ report, locale }: RunStateProps) => {
       data-sel-workspace={report.workspace}
       >
           {t(`report.state.${report.status}`, values)}
+      </Banner>
+  );
+};
+
+/** A run or an export that failed, so that the page never reads as if it worked. */
+const ActionErrorBanner = ({ actionError }: Readonly<{ actionError: ActionError | null }>) => {
+  const { t } = useTranslation(NAMESPACE);
+  if (!actionError) {
+    return null;
+  }
+  return (
+      <Banner
+      title={t(`report.${actionError.action}FailedTitle`)}
+      variant="danger"
+      role="alert"
+      data-sel-role="report-action-error"
+      data-sel-action={actionError.action}
+      >
+          {actionError.isAccessDenied ? t("report.accessDenied") : t(`report.${actionError.action}Failed`)}
       </Banner>
   );
 };
@@ -177,6 +203,7 @@ const ReportPage = ({ siteKey, language }: ReportPageProps) => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isAlreadyRunning, setIsAlreadyRunning] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
+  const [actionError, setActionError] = useState<ActionError | null>(null);
 
   const { data, previousData, loading, error, refetch, startPolling, stopPolling } = useQuery<ReportData, ReportVariables>(REPORT_QUERY, {
     variables: {
@@ -193,7 +220,8 @@ const ReportPage = ({ siteKey, language }: ReportPageProps) => {
 
   const [runReport, { loading: isStarting }] = useMutation<RunReportData>(RUN_REPORT_MUTATION, { client });
 
-  const shown = data ?? (loading ? previousData : undefined);
+  // A failed read keeps the last known state, so that the page never reads as a site where the report never ran.
+  const shown = data ?? (loading || error ? previousData : undefined);
   const report = shown?.htmlFiltering?.report;
   const isRunning = report?.status === "RUNNING";
 
@@ -218,26 +246,30 @@ const ReportPage = ({ siteKey, language }: ReportPageProps) => {
 
   const start = (workspace: Workspace) => {
     setIsModalOpen(false);
+    setActionError(null);
     runReport({ variables: { siteKey, workspace } })
       .then(result => {
         setIsAlreadyRunning(result.data?.htmlFiltering?.runReport === false);
         setCurrentPage(1);
         refresh();
       })
-      .catch(() => undefined);
+      .catch((e: unknown) => setActionError({ action: "run", isAccessDenied: isAccessDenied(e) }));
   };
 
   const exportCsv = () => {
     setIsExporting(true);
+    setActionError(null);
     client
       .query<ReportCsvData>({ query: REPORT_CSV_QUERY, variables: { siteKey, ...filters }, fetchPolicy: "network-only" })
       .then(result => {
         const csv = result.data?.htmlFiltering?.report?.csv;
         if (csv) {
           downloadCsv(csv, siteKey);
+        } else {
+          setActionError({ action: "export", isAccessDenied: false });
         }
       })
-      .catch(() => undefined)
+      .catch((e: unknown) => setActionError({ action: "export", isAccessDenied: isAccessDenied(e) }))
       .finally(() => setIsExporting(false));
   };
 
@@ -294,7 +326,8 @@ const ReportPage = ({ siteKey, language }: ReportPageProps) => {
                   {t("report.alreadyRunning")}
               </Banner>
           )}
-              <RunState report={report} locale={uiLanguage}/>
+              <ActionErrorBanner actionError={actionError}/>
+              <RunState report={report} hasError={Boolean(error)} locale={uiLanguage}/>
               {report && !isRunning && report.status !== "FAILED" && (
               <ReportFilters filters={filters} siteKey={siteKey} sitePath={sitePath} language={language} onChange={setFilter}/>
           )}
@@ -322,7 +355,7 @@ const ReportPage = ({ siteKey, language }: ReportPageProps) => {
 };
 
 const ReportApp = ({ siteKey, language }: ReportPageProps) => {
-  // The bundled moonstone tokens apply while this attribute is set, as vite.config.ts states.
+  // The bundled moonstone tokens apply while this attribute is set on the root element.
   useEffect(() => {
     const root = document.documentElement;
     root.setAttribute(MOONSTONE_SCOPE_ATTRIBUTE, "");

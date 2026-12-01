@@ -8,6 +8,7 @@
  - workspace (string)
  - started (date)
  - finished (date)
+ - jobCreated (date)
  - maxItems (long)
  - itemCount (long)
  - items (string)

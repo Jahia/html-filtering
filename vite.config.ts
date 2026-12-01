@@ -15,12 +15,7 @@ const PREFIX = "hfrep";
 const isInKeyframes = (rule: Rule): boolean =>
   rule.parent?.type === "atrule" && /keyframes$/.test((rule.parent as { name: string }).name);
 
-// The entry of moonstone imports its global stylesheet, whose rules match every moonstone element of the page.
-// The scoped stylesheet hashes its names, but an app shell with the same moonstone carries the same hashes,
-// so a rule of this bundle would still reach the elements of jContent. The plugin gives the bundle the scoped
-// stylesheet, and it prefixes each hashed name with hfrep in the stylesheet and in the class maps of moonstone.
-// The tokens on :root apply while the HTML filtering report is open, and the page sets the attribute then.
-// A selector with no prefixed class would reach other pages, so the plugin drops it and warns.
+// An app shell with the same moonstone carries the same hashed class names, so the bundle prefixes its own.
 const moonstoneScopedCss = (): Plugin => {
   const scopedCss = readFileSync(MOONSTONE_SCOPED_CSS, "utf8");
   const hashedNames = new Set(scopedCss.match(HASHED_NAME));
@@ -87,7 +82,7 @@ export default defineConfig({
         "./init": "./src/javascript/init.tsx",
       },
       shared: {
-        // The queries of the report read the ApolloProvider of the app shell, so they need its @apollo/client.
+        // The page queries through the Apollo client of the app shell, which only the hooks of the same copy can drive.
         // Version 0.0.0 makes this remote lose every election against the app shell.
         "@apollo/client": { singleton: true, version: "0.0.0" },
       },

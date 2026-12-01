@@ -9,13 +9,11 @@ declare var contextJsParameters: {
 } | undefined;
 
 declare var jahia: {
-  /** Jahia's shared Apollo client. */
   apolloClient?: import("@apollo/client").ApolloClient<
     import("@apollo/client").NormalizedCacheObject
   >;
   reduxStore?: {
     getState: () => { site?: string; language?: string; [k: string]: unknown };
-    /** The store runs redux-thunk, so an action can be a function. */
     dispatch: (action: unknown) => unknown;
   };
 } | undefined;

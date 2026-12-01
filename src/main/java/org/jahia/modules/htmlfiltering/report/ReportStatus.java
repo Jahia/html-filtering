@@ -1,16 +1,11 @@
 package org.jahia.modules.htmlfiltering.report;
 
-import graphql.annotations.annotationTypes.GraphQLDescription;
-import graphql.annotations.annotationTypes.GraphQLName;
-
 /**
  * The state of the last run of the report of a site.
  */
-@GraphQLName("HTMLFilteringReportStatus")
-@GraphQLDescription("The state of the last run of the HTML filtering report of a site")
 public enum ReportStatus {
     /**
-     * The report runs, and its items are the items found so far.
+     * The report waits for the processing node or runs. A running report holds its item count, and no item yet.
      */
     RUNNING,
     /**
@@ -22,7 +17,8 @@ public enum ReportStatus {
      */
     LIMIT_REACHED,
     /**
-     * The report stopped on an error. The log of the processing node holds it.
+     * The report stopped on an error, which the log of the processing node holds, or it ended without storing its end,
+     * for example on a restart of the processing node.
      */
     FAILED
 }

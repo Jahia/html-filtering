@@ -12,19 +12,28 @@ public final class Report {
     private final String workspace;
     private final Calendar started;
     private final Calendar finished;
+    private final Calendar jobCreated;
     private final long maxItems;
     private final long itemCount;
     private final List<ReportItem> items;
 
-    public Report(ReportStatus status, String workspace, Calendar started, Calendar finished, long maxItems, long itemCount,
-                  List<ReportItem> items) {
+    /**
+     * @param jobCreated the creation time of the job of the run, or <code>null</code> if the run did not store it
+     */
+    public Report(ReportStatus status, String workspace, Calendar started, Calendar finished, Calendar jobCreated,
+                  long maxItems, long itemCount, List<ReportItem> items) {
         this.status = status;
         this.workspace = workspace;
-        this.started = started;
-        this.finished = finished;
+        this.started = copy(started);
+        this.finished = copy(finished);
+        this.jobCreated = copy(jobCreated);
         this.maxItems = maxItems;
         this.itemCount = itemCount;
         this.items = List.copyOf(items);
+    }
+
+    private static Calendar copy(Calendar calendar) {
+        return calendar == null ? null : (Calendar) calendar.clone();
     }
 
     public ReportStatus getStatus() {
@@ -39,14 +48,22 @@ public final class Report {
     }
 
     public Calendar getStarted() {
-        return started;
+        return copy(started);
     }
 
     /**
-     * @return the end of the run, or <code>null</code> while the report runs
+     * @return the end of the run, or <code>null</code> while the report runs and when the run ended without storing
+     * its end
      */
     public Calendar getFinished() {
-        return finished;
+        return copy(finished);
+    }
+
+    /**
+     * @return the creation time of the job of the run, or <code>null</code> if the run did not store it
+     */
+    public Calendar getJobCreated() {
+        return copy(jobCreated);
     }
 
     public long getMaxItems() {

@@ -47,6 +47,8 @@ final class ReportScanner {
     private final int batchSize;
     private final long pauseMillis;
     private final ItemCollector collector;
+    private int batchCount;
+    private int reportedItemCount = -1;
 
     ReportScanner(Policy policy, int maxItems, int batchSize, long pauseMillis) {
         this.policy = policy;
@@ -84,6 +86,7 @@ final class ReportScanner {
             localizedSessions.put(locale, sessionFactory.getCurrentSystemSession(workspace, locale, null));
         }
 
+        // One batch counter for every node type, so that a pause follows every batchSize nodes, whatever their type.
         for (Map.Entry<String, List<String>> entry : richTextPropertiesByDeclaringType().entrySet()) {
             String nodeType = entry.getKey();
             String sql = "SELECT * FROM [" + nodeType + "] AS n WHERE ISDESCENDANTNODE(n, '" + sitePath + "')";
@@ -91,20 +94,19 @@ final class ReportScanner {
             // again every node before the offset.
             Query query = session.getWorkspace().getQueryManager().createQuery(sql, Query.JCR_SQL2);
             JCRNodeIteratorWrapper nodes = (JCRNodeIteratorWrapper) query.execute().getNodes();
-            int batchCount = 0;
             while (nodes.hasNext() && !collector.isFull()) {
                 JCRNodeWrapper node = (JCRNodeWrapper) nodes.nextNode();
                 for (String propertyName : entry.getValue()) {
                     checkProperty(node, nodeType, propertyName, localizedSessions);
                 }
-                if (++batchCount == batchSize) {
+                if (++batchCount >= batchSize) {
                     batchCount = 0;
                     endBatch(session, localizedSessions, listener);
                     Thread.sleep(pauseMillis);
                 }
             }
-            endBatch(session, localizedSessions, listener);
             if (collector.isFull()) {
+                reportProgress(listener);
                 return;
             }
         }
@@ -115,10 +117,21 @@ final class ReportScanner {
      */
     private void endBatch(JCRSessionWrapper session, Map<Locale, JCRSessionWrapper> localizedSessions, ProgressListener listener)
             throws RepositoryException {
-        listener.onProgress(collector.getItems().size());
+        reportProgress(listener);
         session.refresh(false);
         for (JCRSessionWrapper localizedSession : localizedSessions.values()) {
             localizedSession.refresh(false);
+        }
+    }
+
+    /**
+     * Stores the item count only when it changed, since each store is a save that every node of a cluster replays.
+     */
+    private void reportProgress(ProgressListener listener) throws RepositoryException {
+        int itemCount = collector.getItems().size();
+        if (itemCount != reportedItemCount) {
+            listener.onProgress(itemCount);
+            reportedItemCount = itemCount;
         }
     }
 
@@ -144,7 +157,7 @@ final class ReportScanner {
         }
     }
 
-    private void checkValues(JCRNodeWrapper node, String propertyName, String language) throws RepositoryException {
+    void checkValues(JCRNodeWrapper node, String propertyName, String language) throws RepositoryException {
         if (!node.hasProperty(propertyName)) {
             return;
         }

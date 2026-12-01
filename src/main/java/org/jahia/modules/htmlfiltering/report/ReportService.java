@@ -20,12 +20,15 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.jcr.RepositoryException;
+import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * Runs the HTML filtering report of a site as a background job, and reads the result of its last run.
@@ -48,11 +51,35 @@ public class ReportService {
         @AttributeDefinition(name = "Maximum number of items", description = "The report stops once it finds this number of items, at most 2000")
         int maxItems() default MAX_ITEMS;
 
-        @AttributeDefinition(name = "Batch size", description = "The number of content nodes the report reads between two pauses")
+        @AttributeDefinition(name = "Batch size", description = "The number of content nodes the report reads between two pauses, at least 1")
         int batchSize() default 100;
 
-        @AttributeDefinition(name = "Pause", description = "The pause between two batches, in milliseconds")
+        @AttributeDefinition(name = "Pause", description = "The pause between two batches, in milliseconds, at least 0")
         long pauseMillis() default 100;
+    }
+
+    /**
+     * The result of one read of the job store: the last run of a site, and whether a run waits or runs on the platform.
+     */
+    public static final class Lookup {
+        private final Report report;
+        private final boolean platformBusy;
+
+        Lookup(Report report, boolean platformBusy) {
+            this.report = report;
+            this.platformBusy = platformBusy;
+        }
+
+        /**
+         * @return the last run of the report of the site, or <code>null</code> if the report never ran on the site
+         */
+        public Report getReport() {
+            return report;
+        }
+
+        public boolean isPlatformBusy() {
+            return platformBusy;
+        }
     }
 
     private static final Set<String> PENDING =
@@ -61,7 +88,13 @@ public class ReportService {
     /**
      * The time another node of the cluster takes to read what the processing node stored, with a margin.
      */
-    private static final long SYNC_DELAY_MILLIS = 60_000;
+    static final long SYNC_DELAY_MILLIS = 60_000;
+
+    /**
+     * Two nodes of a cluster can each schedule a run before the job store shows the run of the other. Every run executes
+     * on the processing node, so this lock keeps a second run waiting until the first one ends.
+     */
+    private static final ReentrantLock RUN_LOCK = new ReentrantLock();
 
     private PolicyResolver policyResolver;
     private volatile Config config;
@@ -74,11 +107,30 @@ public class ReportService {
     @Activate
     @Modified
     public void activate(Config config) {
-        if (config.maxItems() != maxItems(config)) {
-            logger.warn("The HTML filtering report ignores maxItems={} of the configuration org.jahia.modules.htmlfiltering.report, "
-                    + "and stops at {} items: a report holds 1 to {} items", config.maxItems(), MAX_ITEMS, MAX_ITEMS);
+        String warning = rangeWarning(config);
+        if (warning != null) {
+            logger.warn(warning);
         }
         this.config = config;
+    }
+
+    /**
+     * @return the warning that names each value of the configuration that the report ignores, or <code>null</code> if
+     * every value is in range
+     */
+    static String rangeWarning(Config config) {
+        List<String> ignored = new ArrayList<>();
+        if (config.maxItems() != maxItems(config)) {
+            ignored.add("maxItems=" + config.maxItems() + " (1 to " + MAX_ITEMS + ", uses " + MAX_ITEMS + ")");
+        }
+        if (config.batchSize() != batchSize(config)) {
+            ignored.add("batchSize=" + config.batchSize() + " (at least 1, uses 1)");
+        }
+        if (config.pauseMillis() != pauseMillis(config)) {
+            ignored.add("pauseMillis=" + config.pauseMillis() + " (at least 0, uses 0)");
+        }
+        return ignored.isEmpty() ? null : "The HTML filtering report ignores values of the configuration "
+                + "org.jahia.modules.htmlfiltering.report that are out of range: " + String.join(", ", ignored);
     }
 
     /**
@@ -90,61 +142,81 @@ public class ReportService {
         return value < 1 || value > MAX_ITEMS ? MAX_ITEMS : value;
     }
 
+    static int batchSize(Config config) {
+        return Math.max(config.batchSize(), 1);
+    }
+
+    static long pauseMillis(Config config) {
+        return Math.max(config.pauseMillis(), 0);
+    }
+
     /**
-     * @return the last run of the report of the site, or <code>null</code> if the report never ran on the site
+     * Reads the last run of the report of the site, and whether a run waits or runs on the platform, with one read of
+     * the job store.
      */
-    public Report getReport(String siteKey) throws RepositoryException, SchedulerException {
-        Report report = ReportStore.read(siteKey);
-        Optional<JobDetail> pending = findPendingJob(siteKey);
-        if (pending.isPresent()) {
-            return running(report, pending.get());
+    public Lookup lookUp(String siteKey) throws RepositoryException, SchedulerException {
+        List<JobDetail> pending = findPendingJobs();
+        Optional<JobDetail> pendingOfSite = pending.stream().filter(job -> isOfSite(job, siteKey)).findFirst();
+        Optional<JobDetail> last = pendingOfSite.isPresent() ? Optional.empty() : findLastJob(siteKey);
+        Report report = resolve(ReportStore.read(siteKey), pendingOfSite.orElse(null), last.orElse(null),
+                System.currentTimeMillis(), maxItems(config));
+        return new Lookup(report, !pending.isEmpty());
+    }
+
+    /**
+     * Gives the state of the last run from what the processing node stored and from the jobs of the site.
+     *
+     * @param stored  the stored report, or <code>null</code>
+     * @param pending the job of the site that waits or runs, or <code>null</code>
+     * @param last    the job of the last run of the site, used when no job is pending, or <code>null</code>
+     * @param now     the current time, in milliseconds
+     * @return the last run, or <code>null</code> if the report never ran on the site
+     */
+    static Report resolve(Report stored, JobDetail pending, JobDetail last, long now, int maxItems) {
+        if (pending != null) {
+            return isRunOf(stored, pending) && stored.getStatus() == ReportStatus.RUNNING
+                    ? stored : synthetic(ReportStatus.RUNNING, null, pending, maxItems);
         }
-        Optional<JobDetail> last = findLastJob(siteKey);
-        if (last.isPresent() && !holdsEndOf(report, last.get())) {
+        if (last != null && !(isRunOf(stored, last) && stored.getStatus() != ReportStatus.RUNNING)) {
             // The processing node stores the end of a run, and another node of the cluster reads it a few seconds later.
-            if (System.currentTimeMillis() - longValue(last.get(), BackgroundJob.JOB_END) < SYNC_DELAY_MILLIS) {
-                return running(report, last.get());
+            if (now - longValue(last, BackgroundJob.JOB_END) < SYNC_DELAY_MILLIS) {
+                return isRunOf(stored, last) ? stored : synthetic(ReportStatus.RUNNING, null, last, maxItems);
             }
-            return failed(report, last.get());
+            return synthetic(ReportStatus.FAILED, isRunOf(stored, last) ? stored : null, last, maxItems);
         }
         // A restart of the processing node ends a run without storing its end.
-        if (report != null && report.getStatus() == ReportStatus.RUNNING) {
-            return new Report(ReportStatus.FAILED, report.getWorkspace(), report.getStarted(), null, report.getMaxItems(),
-                    report.getItemCount(), Collections.emptyList());
+        if (stored != null && stored.getStatus() == ReportStatus.RUNNING) {
+            return new Report(ReportStatus.FAILED, stored.getWorkspace(), stored.getStarted(), null, stored.getJobCreated(),
+                    stored.getMaxItems(), stored.getItemCount(), Collections.emptyList());
         }
-        return report;
+        return stored;
     }
 
     /**
-     * @return the stored report if it is the run of the job, or else a run of the job that has not stored its start yet
+     * @param ownRun the stored start of the run of the job, or <code>null</code> if the job has not stored it
      */
-    private Report running(Report report, JobDetail job) {
-        if (report != null && report.getStatus() == ReportStatus.RUNNING && isRunOf(report, job)) {
-            return report;
-        }
-        return new Report(ReportStatus.RUNNING, job.getJobDataMap().getString(ReportJob.WORKSPACE), created(job), null,
-                maxItems(config), 0, Collections.emptyList());
-    }
-
-    private Report failed(Report report, JobDetail job) {
-        boolean ownRun = report != null && isRunOf(report, job);
-        return new Report(ReportStatus.FAILED, job.getJobDataMap().getString(ReportJob.WORKSPACE),
-                ownRun ? report.getStarted() : created(job), null, ownRun ? report.getMaxItems() : maxItems(config),
-                ownRun ? report.getItemCount() : 0, Collections.emptyList());
-    }
-
-    private static boolean holdsEndOf(Report report, JobDetail job) {
-        return report != null && report.getStatus() != ReportStatus.RUNNING && isRunOf(report, job);
+    private static Report synthetic(ReportStatus status, Report ownRun, JobDetail job, int maxItems) {
+        Calendar created = created(job);
+        return new Report(status, job.getJobDataMap().getString(ReportJob.WORKSPACE),
+                ownRun != null ? ownRun.getStarted() : created, null, created,
+                ownRun != null ? ownRun.getMaxItems() : maxItems, ownRun != null ? ownRun.getItemCount() : 0,
+                Collections.emptyList());
     }
 
     /**
-     * The job stores the start of its run after the job is created, so an older start belongs to a previous run.
+     * A run stores the creation time of its job, which the node that scheduled it set: comparing two times of one
+     * clock tells the run of a job from a previous run. A report stored without that time falls back on its start.
      */
-    private static boolean isRunOf(Report report, JobDetail job) {
-        return !report.getStarted().before(created(job));
+    static boolean isRunOf(Report report, JobDetail job) {
+        if (report == null) {
+            return false;
+        }
+        Calendar created = created(job);
+        return report.getJobCreated() == null ? !report.getStarted().before(created)
+                : report.getJobCreated().getTimeInMillis() == created.getTimeInMillis();
     }
 
-    private static Calendar created(JobDetail job) {
+    static Calendar created(JobDetail job) {
         Calendar created = Calendar.getInstance();
         Object value = job.getJobDataMap().get(BackgroundJob.JOB_CREATED);
         if (value instanceof Date) {
@@ -164,23 +236,25 @@ public class ReportService {
         }
     }
 
-    /**
-     * @return <code>true</code> if a report runs, or waits for the processing node, on any site of the platform
-     */
-    public boolean isRunning() throws SchedulerException {
-        return findPendingJob(null).isPresent();
+    private static boolean isOfSite(JobDetail job, String siteKey) {
+        return siteKey.equals(job.getJobDataMap().getString(ReportJob.SITE_KEY));
     }
 
     /**
-     * Schedules a run of the report of the site, unless a report already runs on the platform. The job stores the
-     * report, on the processing node.
+     * Schedules a run of the report of the site, unless a report already runs on the platform, and removes the jobs of
+     * the previous runs of the site. The job stores the report, on the processing node.
      *
      * @param workspace the name of the workspace to scan, <code>default</code> or <code>live</code>
      * @return <code>false</code> if a report already runs
      */
     public synchronized boolean start(String siteKey, String workspace) throws SchedulerException {
-        if (isRunning()) {
+        if (!findPendingJobs().isEmpty()) {
             return false;
+        }
+        Scheduler scheduler = scheduler().getScheduler();
+        String group = BackgroundJob.getGroupName(ReportJob.class);
+        for (JobDetail previous : jobsOfSite(siteKey)) {
+            scheduler.deleteJob(previous.getName(), group);
         }
         JobDetail job = BackgroundJob.createJahiaJob("HTML filtering report of " + siteKey, ReportJob.class);
         job.getJobDataMap().put(ReportJob.SITE_KEY, siteKey);
@@ -193,11 +267,12 @@ public class ReportService {
      * Reads the job store, which every node of a cluster shares. A job counts until its trigger is gone: it waits for
      * the processing node with the status "added", then runs with the status "executing".
      *
-     * @param siteKey the site of the job, or <code>null</code> for any site
+     * @return the report jobs that wait or run, on any site
      */
-    private static Optional<JobDetail> findPendingJob(String siteKey) throws SchedulerException {
+    private static List<JobDetail> findPendingJobs() throws SchedulerException {
         String group = BackgroundJob.getGroupName(ReportJob.class);
         Scheduler scheduler = scheduler().getScheduler();
+        List<JobDetail> pending = new ArrayList<>();
         for (String triggerGroup : scheduler.getTriggerGroupNames()) {
             for (String triggerName : scheduler.getTriggerNames(triggerGroup)) {
                 Trigger trigger = scheduler.getTrigger(triggerName, triggerGroup);
@@ -205,45 +280,70 @@ public class ReportService {
                     continue;
                 }
                 JobDetail job = scheduler.getJobDetail(trigger.getJobName(), trigger.getJobGroup());
-                if (job != null && PENDING.contains(job.getJobDataMap().getString(BackgroundJob.JOB_STATUS))
-                        && (siteKey == null || siteKey.equals(job.getJobDataMap().getString(ReportJob.SITE_KEY)))) {
-                    return Optional.of(job);
+                if (job != null && PENDING.contains(job.getJobDataMap().getString(BackgroundJob.JOB_STATUS))) {
+                    pending.add(job);
                 }
             }
         }
-        return Optional.empty();
+        return pending;
+    }
+
+    private static List<JobDetail> jobsOfSite(String siteKey) throws SchedulerException {
+        List<JobDetail> jobs = new ArrayList<>();
+        for (JobDetail job : scheduler().getAllJobs(BackgroundJob.getGroupName(ReportJob.class))) {
+            if (job != null && isOfSite(job, siteKey)) {
+                jobs.add(job);
+            }
+        }
+        return jobs;
     }
 
     /**
      * @return the job of the last run of the report of the site, which the job store keeps once the run ends
      */
     private static Optional<JobDetail> findLastJob(String siteKey) throws SchedulerException {
-        return scheduler().getAllJobs(BackgroundJob.getGroupName(ReportJob.class)).stream()
-                .filter(job -> job != null && siteKey.equals(job.getJobDataMap().getString(ReportJob.SITE_KEY)))
-                .max(Comparator.comparing(ReportService::created));
+        return jobsOfSite(siteKey).stream().max(Comparator.comparing(ReportService::created));
     }
 
     /**
-     * Scans the site and stores the result. The job calls it on the processing node.
+     * Scans the site and stores the result. The job calls it on the processing node, one run at a time.
+     *
+     * @param jobCreated the creation time of the job of the run
      */
-    void run(String siteKey, String workspace) throws RepositoryException, InterruptedException {
+    void run(String siteKey, String workspace, Calendar jobCreated) throws RepositoryException, InterruptedException {
+        RUN_LOCK.lockInterruptibly();
+        try {
+            scanAndStore(siteKey, workspace, jobCreated);
+        } finally {
+            RUN_LOCK.unlock();
+        }
+    }
+
+    private void scanAndStore(String siteKey, String workspace, Calendar jobCreated) throws RepositoryException, InterruptedException {
         Config current = config;
         int maxItems = maxItems(current);
         long start = System.currentTimeMillis();
         logger.info("Starting the HTML filtering report of the site {} in the workspace {}", siteKey, workspace);
-        ReportStore.start(siteKey, workspace, maxItems);
+        ReportStore.start(siteKey, workspace, jobCreated, maxItems);
         try {
             Policy policy = policyResolver.resolvePolicy(siteKey, workspace);
-            ReportScanner scanner = new ReportScanner(policy, maxItems, current.batchSize(), current.pauseMillis());
+            ReportScanner scanner = new ReportScanner(policy, maxItems, batchSize(current), pauseMillis(current));
             if (policy != null) {
                 scanner.scan(siteKey, workspace, itemCount -> ReportStore.progress(siteKey, itemCount));
+            } else {
+                logger.info("No HTML filtering policy applies to the site {} in the workspace {}, so the report finds no item",
+                        siteKey, workspace);
             }
             ReportStore.finish(siteKey, scanner.isLimitReached() ? ReportStatus.LIMIT_REACHED : ReportStatus.DONE, scanner.getItems());
             logger.info("The HTML filtering report of the site {} found {} items in {} ms", siteKey, scanner.getItems().size(),
                     System.currentTimeMillis() - start);
         } catch (RepositoryException | RuntimeException | InterruptedException e) {
-            logger.error("The HTML filtering report of the site {} failed on the workspace {}: {}", siteKey, workspace, e.toString());
-            ReportStore.finish(siteKey, ReportStatus.FAILED, Collections.emptyList());
+            logger.error("The HTML filtering report of the site {} failed on the workspace {}", siteKey, workspace, e);
+            try {
+                ReportStore.finish(siteKey, ReportStatus.FAILED, Collections.emptyList());
+            } catch (RepositoryException | RuntimeException storeError) {
+                e.addSuppressed(storeError);
+            }
             throw e;
         }
     }

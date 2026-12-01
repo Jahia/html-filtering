@@ -22,7 +22,7 @@ public class ReportJob extends BackgroundJob {
         }
         JobDataMap data = context.getJobDetail().getJobDataMap();
         try {
-            service.run(data.getString(SITE_KEY), data.getString(WORKSPACE));
+            service.run(data.getString(SITE_KEY), data.getString(WORKSPACE), ReportService.created(context.getJobDetail()));
         } finally {
             JCRSessionFactory.getInstance().closeAllSessions();
         }

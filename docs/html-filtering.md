@@ -16,7 +16,7 @@ The HTML Filtering module provides XSS (Cross-Site Scripting) filtering protecti
 The module doesn't have to be enabled on a site to work and start filtering HTML. As soon as the module is installed and started, it **will be applied** and fully working based on the global configuration embedded with the module.
 :::
 
-From v3.1.0, the HTML Filtering module requires Jahia 8.2.2.0 or later, with app-shell 4.0 and jContent 3.8.1 or later. The versions 2.x and 3.0.x of the module are compatible with Jahia 8.1.8.0 and later.
+From v4.0.0, the HTML Filtering module requires Jahia 8.2.2.0 or later, with app-shell 4.0 and jContent 3.8.1 or later. The versions 2.x and 3.x of the module are compatible with Jahia 8.1.8.0 and later.
 
 ## Configuration
 
@@ -248,8 +248,8 @@ The PID `org.jahia.modules.htmlfiltering.report` sets the limits of the report, 
 | Key | Default | Purpose |
 | --- | --- | --- |
 | `maxItems` | `2000` | The report stops once it finds this number of items. A value outside 1 to 2000 falls back to 2000, and the module logs a warning. |
-| `batchSize` | `100` | The number of content nodes that the report reads between two pauses. |
-| `pauseMillis` | `100` | The pause between two batches, in milliseconds. A longer pause leaves more resources to editors and visitors. |
+| `batchSize` | `100` | The number of content nodes that the report reads between two pauses, whatever their type. A value below 1 falls back to 1. |
+| `pauseMillis` | `100` | The pause between two batches, in milliseconds. A longer pause leaves more resources to editors and visitors. A value below 0 falls back to 0. |
 
 The report queries only the node types that declare a rich text property, so its duration depends on the number of rich text contents of the site, not on its total size.
 

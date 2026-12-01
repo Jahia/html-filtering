@@ -12,8 +12,9 @@ htmlFiltering:
     strategy: SANITIZE
     skipOnPermissions: ['site-admin']
     process: ['nt:base.*']
+    # Live allows no <p> and no onerror, so a Live run tells the workspace and the policy it read from the items.
     allowedRuleSet:
       elements:
-        - tags: [p, img]
-        - attributes: [src, onerror]
+        - tags: [img]
+        - attributes: [src]
           tags: [img]

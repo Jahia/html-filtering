@@ -28,6 +28,8 @@ public class ReportCsvTest {
         assertEquals("\"'+1\"", ReportCsv.cell("+1"));
         assertEquals("\"'-1\"", ReportCsv.cell("-1"));
         assertEquals("\"'@SUM(1)\"", ReportCsv.cell("@SUM(1)"));
+        assertEquals("\"'\tcmd\"", ReportCsv.cell("\tcmd"));
+        assertEquals("\"'\rcmd\"", ReportCsv.cell("\rcmd"));
         assertEquals("\"/sites/a\"", ReportCsv.cell("/sites/a"));
     }
 

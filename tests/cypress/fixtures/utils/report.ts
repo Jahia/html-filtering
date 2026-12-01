@@ -17,7 +17,7 @@ export const runReport = (siteKey: string, workspace: string = null, user: {user
 /**
  * Corresponds to the GraphQL endpoint "report" under "HTMLFilteringQuery". See GqlHtmlFilteringQuery#report()
  */
-export const getReport = (siteKey: string, filters: {path?: string, markup?: string} = {}, user: {username: string, password: string} = undefined) => {
+export const getReport = (siteKey: string, filters: {path?: string, markup?: string, offset?: number, limit?: number} = {}, user: {username: string, password: string} = undefined) => {
     return cy.apolloClient(user).apollo({
         queryFile: 'graphql/report/report.graphql',
         variables: {siteKey, ...filters},
@@ -62,6 +62,11 @@ export const installReportAboveCap = () => installConfig(`configs/report/above-c
 /** Reads one node per batch, with a pause of 3 seconds, so that a run lasts long enough to start a second one. */
 export const installSlowReport = () => installConfig(`configs/report/slow/${REPORT_CONFIG_PID}.cfg`);
 
+/** Removes the stored report of the site, which a deletion of the site keeps. */
+export const removeStoredReport = (siteKey: string) => {
+    executeGroovy('groovy/removeStoredReport.groovy', {SITE_KEY: siteKey});
+};
+
 export const removeReportConfig = () => {
     executeGroovy('groovy/removeConfig.groovy', {PID: REPORT_CONFIG_PID, IDENTIFIER: ''});
     // eslint-disable-next-line cypress/no-unnecessary-waiting
@@ -69,9 +74,8 @@ export const removeReportConfig = () => {
 };
 
 /**
- * The site configuration of a report test: "strict" rejects <script> and the onerror attribute, and "permissive" has
- * the same rules with skipOnPermissions: ['site-admin'], so that root saves the content that the rules reject.
- * The fixtures name the site testHtmlFilteringReport.
+ * The site configuration of a report test. "permissive" skips the rules for site-admin, so that root saves the content
+ * that the rules reject. The fixtures name the site testHtmlFilteringReport.
  */
 export const reportConfig = (siteKey: string, kind: 'strict' | 'permissive') =>
     `configs/report/${kind}/org.jahia.modules.htmlfiltering.site-${siteKey}.yml`;
@@ -90,12 +94,7 @@ const waitForLiveNode = (path: string, attempt = 0) => {
 
 /**
  * Creates the site of the report scenarios, in English and in French, under the permissive configuration, then loads
- * the strict configuration. The contents of the list /home/pagecontent are:
- * - A: a valid rich text
- * - B: a rich text with <script>, published
- * - C: a rich text with <img onerror>, never published
- * - D: a string without the richtext selector, with <script>
- * - E: an internationalized rich text, valid in English, with <script> in French
+ * the strict configuration.
  */
 export const createReportSite = (siteKey: string) => {
     const sitePath = `/sites/${siteKey}`;

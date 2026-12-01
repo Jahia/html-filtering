@@ -9,6 +9,7 @@ import {
     reportConfig,
     removeGlobalCustomConfig,
     removeReportConfig,
+    removeStoredReport,
     removeSiteConfig,
     runReport,
     runReportAndWait,
@@ -22,6 +23,7 @@ describe('Test the HTML filtering report', () => {
     const STRICT_CONFIG = reportConfig(SITE_KEY, 'strict');
     const PERMISSIVE_CONFIG = reportConfig(SITE_KEY, 'permissive');
     const USER_EDITOR = 'reportEditor';
+    const USER_SERVER_ADMIN = 'reportServerAdmin';
     const PASSWORD = 'password';
 
     const itemsOf = report => report.items.nodes.map(item => `${item.path.replace(`${LIST_PATH}/`, '')}|${item.property}|${item.language ?? ''}|${item.markups.join(' ')}`);
@@ -31,18 +33,24 @@ describe('Test the HTML filtering report', () => {
         removeSiteConfig(SITE_KEY);
         removeReportConfig();
         deleteUser(USER_EDITOR);
+        deleteUser(USER_SERVER_ADMIN);
         deleteSite(SITE_KEY);
+        removeStoredReport(SITE_KEY);
 
         createReportSite(SITE_KEY);
         createUser(USER_EDITOR, PASSWORD);
         grantRoles(SITE_PATH, ['editor'], USER_EDITOR, 'USER');
+        createUser(USER_SERVER_ADMIN, PASSWORD);
+        grantRoles('/', ['server-administrator'], USER_SERVER_ADMIN, 'USER');
     });
 
     after(() => {
         removeSiteConfig(SITE_KEY);
         removeReportConfig();
         deleteUser(USER_EDITOR);
+        deleteUser(USER_SERVER_ADMIN);
         deleteSite(SITE_KEY);
+        removeStoredReport(SITE_KEY);
     });
 
     it('lists the properties that are not valid, one row per language', () => {
@@ -59,11 +67,28 @@ describe('Test the HTML filtering report', () => {
     });
 
     it('scans the live workspace with the liveWorkspace policy', () => {
+        // C is not published, and the liveWorkspace rules refuse <p>, which the editWorkspace rules allow.
         runReportAndWait(SITE_KEY, 'LIVE').then(report => {
             expect(report.workspace).to.equal('LIVE');
-            const items = itemsOf(report);
-            expect(items).to.include('B|textA||<script>');
-            expect(items.some(item => item.startsWith('C|'))).to.be.false;
+            expect(itemsOf(report)).to.have.members([
+                'A|textA||<p>',
+                'B|textA||<p> <script>',
+                'E|textI18n|en|<p>',
+                'E|textI18n|fr|<p> <script>'
+            ]);
+        });
+    });
+
+    it('pages the rows, and exports every row of every page', () => {
+        runReportAndWait(SITE_KEY, 'EDIT');
+        getReport(SITE_KEY, {offset: 1, limit: 1}).then(response => {
+            const report = response.data.htmlFiltering.report;
+            expect(report.items.totalCount).to.equal(3);
+            expect(report.items.nodes).to.have.length(1);
+            expect(report.csv.split('\r\n').filter(line => line.length > 0)).to.have.length(4);
+        });
+        getReport(SITE_KEY, {offset: 3, limit: 1}).then(response => {
+            expect(response.data.htmlFiltering.report.items.nodes).to.have.length(0);
         });
     });
 
@@ -115,6 +140,9 @@ describe('Test the HTML filtering report', () => {
         runReport(SITE_KEY, 'LIVE').then(response => {
             expect(response.data.htmlFiltering.runReport).to.be.false;
         });
+        runReport('systemsite', 'EDIT').then(response => {
+            expect(response.data.htmlFiltering.runReport, 'a run on another site').to.be.false;
+        });
         getReport(SITE_KEY).then(response => {
             const report = response.data.htmlFiltering.report;
             expect(report.workspace).to.equal('EDIT');
@@ -122,6 +150,13 @@ describe('Test the HTML filtering report', () => {
         });
         waitForReport(SITE_KEY);
         removeReportConfig();
+    });
+
+    it('lets a server administrator read the report', () => {
+        getReport(SITE_KEY, {}, {username: USER_SERVER_ADMIN, password: PASSWORD}).then(response => {
+            expect(response.errors).to.be.undefined;
+            expect(response.data.htmlFiltering.report.status).to.not.be.undefined;
+        });
     });
 
     it('refuses the request of a user without the permission', () => {

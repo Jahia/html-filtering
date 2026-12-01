@@ -1,9 +1,11 @@
 import {createUser, deleteSite, deleteUser, grantRoles} from '@jahia/cypress';
 import {
     createReportSite,
+    installReportLimit,
     installSlowReport,
     removeGlobalCustomConfig,
     removeReportConfig,
+    removeStoredReport,
     removeSiteConfig,
     runReport,
     waitForReport
@@ -28,12 +30,16 @@ describe('Test the page of the HTML filtering report', () => {
         cy.get('[data-sel-role="html-filtering-report"]', {timeout: 30000}).should('be.visible');
     };
 
-    const runFromPage = (workspace: 'edit' | 'live') => {
+    // The banner names the workspace and the state of the run, so it shows the new run and not the previous one.
+    const runFromPage = (workspace: 'edit' | 'live', state = 'DONE') => {
         cy.get('[data-sel-role="report-run"]').click();
         cy.get('[data-sel-role="report-run-modal"]').should('be.visible');
         cy.get(`[data-sel-role="report-workspace-${workspace}"]`).click({force: true});
         cy.get('[data-sel-role="report-run-start"]').click();
-        cy.get('[data-sel-role="report-state"]', {timeout: 60000}).should('have.attr', 'data-sel-state', 'DONE');
+        cy.get('[data-sel-role="report-state"]', {timeout: 60000}).should($banner => {
+            expect($banner).to.have.attr('data-sel-workspace', workspace.toUpperCase());
+            expect($banner).to.have.attr('data-sel-state', state);
+        });
     };
 
     const rowTexts = () => cy.get('[data-sel-role="report-table"] tbody tr').then(rows => [...rows].map(row => row.innerText));
@@ -52,6 +58,7 @@ describe('Test the page of the HTML filtering report', () => {
         deleteUser(SITE_ADMIN.username);
         deleteUser(EDITOR.username);
         deleteSite(SITE_KEY);
+        removeStoredReport(SITE_KEY);
 
         createReportSite(SITE_KEY);
         createUser(SITE_ADMIN.username, SITE_ADMIN.password);
@@ -67,6 +74,7 @@ describe('Test the page of the HTML filtering report', () => {
         deleteUser(SITE_ADMIN.username);
         deleteUser(EDITOR.username);
         deleteSite(SITE_KEY);
+        removeStoredReport(SITE_KEY);
     });
 
     it('shows the entry to a site administrator and not to an editor', () => {
@@ -74,6 +82,10 @@ describe('Test the page of the HTML filtering report', () => {
         cy.visit(`/jahia/administration/${SITE_KEY}`);
         cy.get('[role="treeitem"]', {timeout: 30000}).contains('HTML filtering report').should('be.visible');
 
+        // The route asks for the permission, which the editor role does not have.
+        cy.window().its('jahia.uiExtender.registry').then(registry => {
+            expect(registry.get('adminRoute', 'htmlFilteringReport').requiredPermission).to.equal('viewHtmlFilteringReport');
+        });
         cy.login(EDITOR.username, EDITOR.password);
         cy.visit(`/jahia/administration/${SITE_KEY}`, {failOnStatusCode: false});
         cy.contains('HTML filtering report').should('not.exist');
@@ -115,6 +127,14 @@ describe('Test the page of the HTML filtering report', () => {
             expect(rows.some(row => row.includes(`${LIST_PATH}/B`))).to.be.true;
             expect(rows.some(row => row.includes(`${LIST_PATH}/C`))).to.be.false;
         });
+    });
+
+    it('shows that the run stopped at the limit', () => {
+        installReportLimit();
+        visitReport();
+        runFromPage('edit', 'LIMIT_REACHED');
+        rowTexts().should('have.length', 1);
+        removeReportConfig();
     });
 
     it('does not start a second run while a report is running', () => {

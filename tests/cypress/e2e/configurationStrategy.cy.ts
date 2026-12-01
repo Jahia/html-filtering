@@ -1,5 +1,5 @@
 import {addNode, createSite, deleteSite} from '@jahia/cypress';
-import {expectHtmlValidationError, getContent, installConfig, modifyContent, removeGlobalCustomConfig, removeSiteConfig} from '../fixtures/utils';
+import {getContent, graphqlValidate, installConfig, modifyContent, removeGlobalCustomConfig, removeSiteConfig} from '../fixtures/utils';
 
 // NB: this is not intended to be a comprehensive tests suite for the sanitization, but rather a quick sanity check
 //     to ensure that the right policy is used for a given site, depending on the configuration in place.
@@ -18,9 +18,29 @@ describe('Test the configuration strategy used by the HTML filtering module', ()
     const PATH = `/sites/${SITE_KEY}/home/pagecontent/${RICH_TEXT_NODE}`;
     const HTML_TEXT_INVALID = '<h1 id="@invalid">my title</h1><p id="abc" class="myClass">my text</p>';
     const HTML_TEXT_VALID = '<h1 id="validId">my title</h1><p id="abc" class="myClass">my text</p>';
-    const INVALID_ID_MESSAGE = 'Unauthorized attribute "id" for tag <h1>.';
     const EXPECTED_HTML_TEXT_WITH_GLOBAL_CUSTOM = 'my title<p id="abc">my text</p>';
     const EXPECTED_HTML_TEXT_WITH_PER_SITE = '<h1>my title</h1><p>my text</p>';
+    // Only the rules of the global default configuration keep both the id and the class of <p>
+    const EXPECTED_HTML_PART_WITH_GLOBAL_DEFAULT_RULES = '<p id="abc" class="myClass">my text</p>';
+
+    /**
+     * Verifies that the global default configuration applies: its DISABLED strategy stores the invalid HTML text
+     * unchanged, and its rules still apply in the GraphQL validate query.
+     */
+    const modifyAndExpectGlobalDefault = () => {
+        // Reset the content first, so that a save that is wrongly rejected cannot leave the expected value in place
+        modifyContent(PATH, '');
+        modifyContent(PATH, HTML_TEXT_INVALID).then(result => {
+            expect(result.graphQLErrors, 'the save is accepted').to.be.undefined;
+        });
+        getContent(PATH).then(result => {
+            expect(result.data.jcr.nodeByPath.property.value, 'the HTML text is stored unchanged').to.be.equal(HTML_TEXT_INVALID);
+        });
+        graphqlValidate(HTML_TEXT_INVALID, SITE_KEY, 'EDIT').its('data.htmlFiltering.validate').should(res => {
+            expect(res.safe).to.be.false;
+            expect(res.sanitizedHtml).to.contain(EXPECTED_HTML_PART_WITH_GLOBAL_DEFAULT_RULES);
+        });
+    };
 
     before(() => {
         // Cleanup any previous state (configs will be cleaned up in beforeEach hook)
@@ -50,14 +70,8 @@ describe('Test the configuration strategy used by the HTML filtering module', ()
         removeSiteConfig(OTHER_SITE);
     });
 
-    it('when no configuration is provided, the REJECT strategy should reject invalid HTML', () => {
-        modifyContent(PATH, HTML_TEXT_INVALID).then(result => {
-            expectHtmlValidationError(result, INVALID_ID_MESSAGE);
-        });
-        getContent(PATH).then(result => {
-            const value = result.data.jcr.nodeByPath.property.value;
-            expect(value, 'the content should not have been modified').to.be.equal('');
-        });
+    it('when no configuration is provided, the DISABLED strategy of the global default configuration stores invalid HTML unchanged', () => {
+        modifyAndExpectGlobalDefault();
     });
 
     it('when no configuration is provided, valid HTML should be accepted using the global default strategy', () => {
@@ -110,16 +124,13 @@ describe('Test the configuration strategy used by the HTML filtering module', ()
         });
     });
 
-    it('when only a per-site configuration for another site is provided, the HTML text is sanitized using the global default strategy', () => {
+    it('when only a per-site configuration for another site is provided, the global default configuration applies', () => {
         cy.step('Install config(s)', () => {
             installConfig(CONFIG_OTHER_SITE_PATH);
         });
 
         cy.step('Modify and validate content', () => {
-            modifyContent(PATH, HTML_TEXT_INVALID).then(result => {
-                // With REJECT strategy, this should fail validation
-                expectHtmlValidationError(result);
-            });
+            modifyAndExpectGlobalDefault();
         });
     });
 
@@ -138,17 +149,14 @@ describe('Test the configuration strategy used by the HTML filtering module', ()
         });
     });
 
-    it('when only an invalid per-site configuration is provided after installing a valid one, the HTML text is sanitized using the global default strategy (the config is ignored)', () => {
+    it('when only an invalid per-site configuration is provided after installing a valid one, the global default configuration applies (the config is ignored)', () => {
         cy.step('Install config(s)', () => {
             installConfig(CONFIG_SITE_PATH); // Valid
             installConfig(CONFIG_SITE_PATH_INVALID); // Invalid
         });
 
         cy.step('Modify and validate content', () => {
-            modifyContent(PATH, HTML_TEXT_INVALID).then(result => {
-                // With REJECT strategy (global default), this should fail validation
-                expectHtmlValidationError(result);
-            });
+            modifyAndExpectGlobalDefault();
         });
     });
 });

@@ -4,7 +4,7 @@ import {installConfig, mutateNodeProperty, removeGlobalCustomConfig} from '../fi
 /**
  * Test scenarios for the SANITIZE strategy behavior on the global default configuration rule set.
  *
- * These tests complement globalDefaultConfiguration.cy.ts (which uses the default REJECT strategy)
+ * These tests complement globalDefaultConfiguration.cy.ts (which uses the REJECT strategy)
  * by verifying how the sanitizer transforms invalid/unsafe HTML when the SANITIZE strategy is active:
  *   - Invalid attributes are stripped (not rejected)
  *   - Disallowed tags/protocols result in tag/attribute removal (not a validation error)

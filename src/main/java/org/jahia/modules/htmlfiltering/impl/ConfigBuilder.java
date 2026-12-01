@@ -41,6 +41,7 @@ import java.util.stream.Collectors;
 public class ConfigBuilder {
 
     private static final Logger logger = LoggerFactory.getLogger(ConfigBuilder.class);
+    private static final String GLOBAL_DEFAULT_CONFIGURATION_NAME = "org.jahia.modules.htmlfiltering.global.default";
     private static final ValidatorFactory VALIDATOR_FACTORY = Validation.buildDefaultValidatorFactory();
 
     private ConfigBuilder() {
@@ -72,7 +73,7 @@ public class ConfigBuilder {
 
             logger.debug("html-filtering configuration model loaded: {}", configModel);
             Config config = buildFromModel(configModel);
-            warnOnDisabledStrategy(config, readConfigurationName(properties));
+            logDisabledStrategy(config, readConfigurationName(properties));
             return config;
         } catch (Exception e) {
             // Globally catch any exceptions happening during the building process
@@ -82,13 +83,15 @@ public class ConfigBuilder {
     }
 
     /**
-     * Logs a warning for each workspace of the given configuration that uses the {@link Strategy#DISABLED} strategy.
+     * Logs the workspaces of the given configuration that use the {@link Strategy#DISABLED} strategy.
+     * The log is a warning, except for the global default configuration: its DISABLED strategy is the default
+     * state of the module, so it logs an information instead of a warning on every start.
      *
      * @param config            the configuration to check
-     * @param configurationName the name of the configuration, used in the warning
+     * @param configurationName the name of the configuration, used in the log
      * @return the names of the workspaces that use the {@link Strategy#DISABLED} strategy
      */
-    static List<String> warnOnDisabledStrategy(Config config, String configurationName) {
+    static List<String> logDisabledStrategy(Config config, String configurationName) {
         List<String> disabledWorkspaces = new ArrayList<>();
         if (config.getEditWorkspacePolicy().getStrategy() == Strategy.DISABLED) {
             disabledWorkspaces.add("editWorkspace");
@@ -96,11 +99,28 @@ public class ConfigBuilder {
         if (config.getLiveWorkspacePolicy().getStrategy() == Strategy.DISABLED) {
             disabledWorkspaces.add("liveWorkspace");
         }
-        if (!disabledWorkspaces.isEmpty()) {
+        if (disabledWorkspaces.isEmpty()) {
+            return disabledWorkspaces;
+        }
+        String workspaces = disabledWorkspaces.size() == 1 ? "this workspace" : "these workspaces";
+        if (warnsOnDisabledStrategy(configurationName)) {
             logger.warn("The html-filtering configuration {} uses the DISABLED strategy in {}: HTML content saved in {} is neither validated nor sanitized",
-                    configurationName, disabledWorkspaces, disabledWorkspaces.size() == 1 ? "this workspace" : "these workspaces");
+                    configurationName, disabledWorkspaces, workspaces);
+        } else {
+            logger.info("The html-filtering configuration {} uses the DISABLED strategy in {}: unless a global custom or a site-specific configuration selects REJECT or SANITIZE, HTML content saved in {} is neither validated nor sanitized",
+                    configurationName, disabledWorkspaces, workspaces);
         }
         return disabledWorkspaces;
+    }
+
+    /**
+     * Tells whether a configuration that uses the {@link Strategy#DISABLED} strategy logs a warning.
+     *
+     * @param configurationName the name of the configuration
+     * @return {@code false} for the global default configuration, {@code true} for any other configuration
+     */
+    static boolean warnsOnDisabledStrategy(String configurationName) {
+        return !GLOBAL_DEFAULT_CONFIGURATION_NAME.equals(configurationName);
     }
 
     private static String readConfigurationName(Dictionary<String, ?> properties) {

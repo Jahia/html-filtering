@@ -1,8 +1,9 @@
 import {addNode, createSite, deleteSite} from '@jahia/cypress';
-import {expectHtmlValidationError, getContent, modifyContent, removeGlobalCustomConfig} from '../fixtures/utils';
+import {expectHtmlValidationError, getContent, installGlobalDefaultRules, modifyContent, removeGlobalCustomConfig} from '../fixtures/utils';
 
 /**
- * Test scenarios for default filtering cases
+ * Test scenarios for default filtering cases: the rules of the global default configuration, with the REJECT strategy
+ * in the edit workspace, since the global default configuration uses the DISABLED strategy
  */
 describe('Default HTML filtering', () => {
     const SITE_KEY = 'testHtmlFiltering';
@@ -10,8 +11,7 @@ describe('Default HTML filtering', () => {
     const path = `/sites/${SITE_KEY}/home/pagecontent/${RICH_TEXT_NODE}`;
 
     before(() => {
-        // Clean up any previous configurations
-        removeGlobalCustomConfig();
+        installGlobalDefaultRules('REJECT', 'SANITIZE');
         deleteSite(SITE_KEY);
 
         // Create a site with an empty rich text component on the home page
@@ -28,6 +28,10 @@ describe('Default HTML filtering', () => {
                 }
             ]
         });
+    });
+
+    after(() => {
+        removeGlobalCustomConfig();
     });
 
     it('allows internal links - files', () => {

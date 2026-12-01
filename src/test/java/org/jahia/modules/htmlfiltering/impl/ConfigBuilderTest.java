@@ -1,5 +1,7 @@
 package org.jahia.modules.htmlfiltering.impl;
 
+import com.fasterxml.jackson.dataformat.javaprop.JavaPropsMapper;
+import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
 import junitparams.JUnitParamsRunner;
 import junitparams.Parameters;
 import org.jahia.modules.htmlfiltering.Policy;
@@ -16,6 +18,8 @@ import org.osgi.service.cm.ConfigurationException;
 
 import javax.validation.constraints.NotEmpty;
 import javax.validation.constraints.NotNull;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -24,6 +28,7 @@ import java.util.HashMap;
 import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 
 import static org.jahia.modules.htmlfiltering.impl.ConfigBuilder.buildFromModel;
 import static org.jahia.modules.htmlfiltering.impl.TestHelper.assertContainsExactValidationError;
@@ -222,10 +227,41 @@ public class ConfigBuilderTest {
         configModel.getLiveWorkspace().setStrategy(liveStrategy);
         Config config = buildFromModel(configModel);
 
-        List<String> disabledWorkspaces = ConfigBuilder.warnOnDisabledStrategy(config, "org.jahia.modules.htmlfiltering.global.custom");
+        List<String> disabledWorkspaces = ConfigBuilder.logDisabledStrategy(config, "org.jahia.modules.htmlfiltering.global.custom");
 
         List<String> expected = expectedWorkspaces.isEmpty() ? Collections.emptyList() : Arrays.asList(expectedWorkspaces.split(" "));
         assertEquals(expected, disabledWorkspaces);
+    }
+
+    @Test
+    @Parameters({
+            "org.jahia.modules.htmlfiltering.global.default, false",
+            "org.jahia.modules.htmlfiltering.global.custom, true",
+            "org.jahia.modules.htmlfiltering.site-digitall, true",
+    })
+    public void GIVEN_a_configuration_name_WHEN_checking_the_log_of_the_disabled_strategy_THEN_only_the_global_default_does_not_warn(String configurationName, boolean expectedWarning) {
+        assertEquals(expectedWarning, ConfigBuilder.warnsOnDisabledStrategy(configurationName));
+    }
+
+    @Test
+    public void GIVEN_the_global_default_configuration_file_WHEN_building_THEN_both_workspaces_use_the_disabled_strategy() throws Exception {
+        Config config = ConfigBuilder.build(readGlobalDefaultConfiguration());
+
+        assertEquals(Strategy.DISABLED, config.getEditWorkspacePolicy().getStrategy());
+        assertEquals(Strategy.DISABLED, config.getLiveWorkspacePolicy().getStrategy());
+    }
+
+    // Flattens the YAML file into properties, as Jahia does when it loads a .yml configuration
+    private static Dictionary<String, Object> readGlobalDefaultConfiguration() throws IOException {
+        try (InputStream stream = ConfigBuilderTest.class.getResourceAsStream("/META-INF/configurations/org.jahia.modules.htmlfiltering.global.default.yml")) {
+            assertNotNull("the global default configuration is on the classpath", stream);
+            Map<?, ?> yaml = new YAMLMapper().readValue(stream, Map.class);
+            Properties flattened = new JavaPropsMapper().writeValueAsProperties(yaml);
+            Dictionary<String, Object> properties = new Hashtable<>();
+            flattened.forEach((key, value) -> properties.put(key.toString(), value));
+            properties.put("felix.fileinstall.filename", "file:/var/jahia/karaf/etc/org.jahia.modules.htmlfiltering.global.default.yaml");
+            return properties;
+        }
     }
 
     private static Dictionary<String, Object> buildMinimalProperties(String editStrategy, String liveStrategy) {

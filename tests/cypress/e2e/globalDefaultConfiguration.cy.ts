@@ -1,9 +1,11 @@
 import {addNode, createSite, deleteSite} from '@jahia/cypress';
-import {expectHtmlValidationError, mutateNodeProperty} from '../fixtures/utils';
+import {expectHtmlValidationError, installGlobalDefaultRules, mutateNodeProperty, removeGlobalCustomConfig} from '../fixtures/utils';
 
 /**
  * Test scenarios for the global default configuration (org.jahia.modules.htmlfiltering.global.default.yml).
  * The goal is to test the global default configuration embedded by the bundle so Cypress E2E tests must be used (rather than unit tests).
+ * The global default configuration uses the DISABLED strategy, so the spec installs its rules as the global custom configuration,
+ * with the REJECT strategy in the edit workspace.
  */
 describe('Test global default configuration', () => {
     const SITE_KEY = 'testGlobalDefaultConfiguration';
@@ -11,6 +13,7 @@ describe('Test global default configuration', () => {
     const PATH = `/sites/${SITE_KEY}/home/pagecontent/${NODE}`;
 
     before(() => {
+        installGlobalDefaultRules('REJECT', 'SANITIZE');
         createSite(SITE_KEY, {locale: 'en', serverName: 'localhost', templateSet: 'html-filtering-test-module'});
         addNode({
             parentPathOrId: `/sites/${SITE_KEY}/home`,
@@ -28,6 +31,7 @@ describe('Test global default configuration', () => {
 
     after(() => {
         deleteSite(SITE_KEY);
+        removeGlobalCustomConfig();
     });
 
     function modifyAndCheck(text: string) {

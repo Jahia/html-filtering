@@ -25,6 +25,22 @@ export const removeGlobalCustomConfig = () => {
     waitForConfigProvisioning();
 };
 
+/**
+ * Installs the rules of the global default configuration, as the module deployed it, as the global custom configuration
+ * with the given strategies. The global default configuration uses the DISABLED strategy, so a spec that tests its
+ * rules on a save installs them with a strategy that validates or sanitizes.
+ * @param editStrategy - strategy of the edit workspace
+ * @param liveStrategy - strategy of the live workspace
+ */
+export const installGlobalDefaultRules = (editStrategy: 'REJECT' | 'SANITIZE' = 'REJECT', liveStrategy: 'REJECT' | 'SANITIZE' = 'SANITIZE') => {
+    removeGlobalCustomConfig();
+    // Use cy.executeGroovy, which yields the result of the script, unlike the executeGroovy function
+    cy.executeGroovy('groovy/installGlobalDefaultRules.groovy', {EDIT_STRATEGY: editStrategy, LIVE_STRATEGY: liveStrategy}).then(result => {
+        expect(result, 'the global default rules are installed as the global custom configuration').to.equal('.installed');
+    });
+    waitForConfigProvisioning();
+};
+
 export const removeSiteConfig = siteKey => {
     executeGroovy('groovy/removeConfig.groovy', {PID: 'org.jahia.modules.htmlfiltering.site', IDENTIFIER: siteKey});
     waitForConfigProvisioning();

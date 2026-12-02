@@ -15,6 +15,7 @@
  */
 package org.jahia.modules.htmlfiltering.model;
 
+import org.jahia.modules.htmlfiltering.model.validation.constraints.ValidAttributeNames;
 import org.jahia.modules.htmlfiltering.model.validation.constraints.ValidFormatDefinitions;
 import org.jahia.modules.htmlfiltering.model.validation.constraints.ValidFormatReference;
 
@@ -27,6 +28,7 @@ import java.util.Map;
  * A configuration can be defined for a given site by creating a file named <code>org.jahia.modules.htmlfiltering.site-&lt;siteKey&gt;.yml</code> in the <code>META-INF/configurations/</code> folder of a bundle.
  */
 @ValidFormatReference
+@ValidAttributeNames
 public class ConfigModel {
 
     @NotNull

@@ -2,10 +2,12 @@ package org.jahia.modules.htmlfiltering.impl;
 
 import junitparams.JUnitParamsRunner;
 import junitparams.Parameters;
+import org.apache.commons.lang3.StringUtils;
 import org.jahia.modules.htmlfiltering.Policy;
 import org.jahia.modules.htmlfiltering.PolicySanitizedHtmlResult;
 import org.jahia.modules.htmlfiltering.impl.config.Config;
 import org.jahia.modules.htmlfiltering.model.ConfigModel;
+import org.jahia.modules.htmlfiltering.model.RuleSetModel;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.osgi.service.cm.ConfigurationException;
@@ -18,6 +20,7 @@ import static org.jahia.modules.htmlfiltering.impl.TestHelper.buildConfigModel;
 import static org.jahia.modules.htmlfiltering.impl.TestHelper.buildCompleteConfigModel;
 import static org.jahia.modules.htmlfiltering.impl.TestHelper.buildElement;
 import static org.jahia.modules.htmlfiltering.impl.TestHelper.of;
+import static org.jahia.modules.htmlfiltering.impl.TestHelper.setOf;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -244,4 +247,236 @@ public class PolicyImplTest {
         assertEquals(expectedHtml, sanitized);
     }
 
+    //--------------------
+    // attribute prefixes
+    //--------------------
+
+    @Test
+    @Parameters({
+            // the names that start with a prefix are kept, with any value:
+            "<p data-id=\"42\" aria-label=\"Intro\">text</p>, <p data-id=\"42\" aria-label=\"Intro\">text</p>",
+            "<p data-toggle=\"tooltip\" data-chart-max=\"12 %\">text</p>, <p data-toggle=\"tooltip\" data-chart-max=\"12 %\">text</p>",
+            // a name in upper case matches too, and the sanitizer writes it in lower case:
+            "<p DATA-ID=\"42\">text</p>, <p data-id=\"42\">text</p>",
+            // an attribute with no matching rule is removed:
+            "<p datax=\"1\" dataset=\"2\" aria=\"3\" class=\"c\">text</p>, <p>text</p>",
+            // the data-hx-* attributes of htmx are removed, even where data-* is allowed:
+            "<p data-hx-post=\"/logout\" DATA-HX-TRIGGER=\"load\" data-id=\"42\">text</p>, <p data-id=\"42\">text</p>",
+    })
+    public void GIVEN_attribute_prefixes_allowed_globally_WHEN_sanitizing_THEN_the_names_that_start_with_a_prefix_are_kept(String html, String expectedHtml) throws ConfigurationException {
+        ConfigModel configModel = TestHelper.buildConfigModel();
+        configModel.getEditWorkspace().getAllowedRuleSet().setElements(of(
+                buildElement(null, of("data-*", "aria-*"), null),
+                buildElement(of("p"), null, null)
+        ));
+        Policy policy = ConfigBuilder.buildFromModel(configModel).getEditWorkspacePolicy();
+
+        String sanitized = policy.sanitize(html).getSanitizedHtml();
+
+        assertEquals(expectedHtml, sanitized);
+    }
+
+    @Test
+    public void GIVEN_attribute_prefixes_allowed_globally_WHEN_validating_htmx_data_attributes_THEN_they_are_rejected() throws ConfigurationException {
+        ConfigModel configModel = TestHelper.buildConfigModel();
+        configModel.getEditWorkspace().getAllowedRuleSet().setElements(of(
+                buildElement(null, of("data-*"), null),
+                buildElement(of("p"), null, null)
+        ));
+        Policy policy = ConfigBuilder.buildFromModel(configModel).getEditWorkspacePolicy();
+
+        PolicySanitizedHtmlResult result = policy.sanitize("<p data-hx-get=\"/a\" data-id=\"42\">text</p>");
+
+        assertFalse(result.isValid());
+        assertEquals(setOf("data-hx-get"), result.getRejectedAttributesByTag().get("p"));
+    }
+
+    @Test
+    @Parameters({
+            // the browser reads the name after the slash as an onclick attribute:
+            "<p data-x/onclick=\"alert(1)\">text</p>",
+            "<p aria-x/onclick=\"alert(1)\">text</p>",
+            // the sanitizer keeps the case of a name with a colon, and the browser reads data-hx-on:click:
+            "<p data-hX-on:click=\"alert(1)\">text</p>",
+            // the sanitizer cannot write a name that ends with a hyphen:
+            "<p data-x-=\"1\">text</p>",
+    })
+    public void GIVEN_attribute_prefixes_allowed_globally_WHEN_validating_a_name_that_the_sanitizer_cannot_write_as_is_THEN_it_is_rejected(String html) throws ConfigurationException {
+        ConfigModel configModel = TestHelper.buildConfigModel();
+        configModel.getEditWorkspace().getAllowedRuleSet().setElements(of(
+                buildElement(null, of("data-*", "aria-*"), null),
+                buildElement(of("p"), null, null)
+        ));
+        Policy policy = ConfigBuilder.buildFromModel(configModel).getEditWorkspacePolicy();
+
+        PolicySanitizedHtmlResult result = policy.sanitize(html);
+
+        assertFalse(result.isValid());
+        assertEquals("<p>text</p>", result.getSanitizedHtml());
+    }
+
+    @Test
+    public void GIVEN_attribute_prefixes_allowed_globally_WHEN_validating_more_prefixed_names_than_the_maximum_THEN_they_are_rejected() throws ConfigurationException {
+        ConfigModel configModel = TestHelper.buildConfigModel();
+        configModel.getEditWorkspace().getAllowedRuleSet().setElements(of(
+                buildElement(null, of("data-*"), null),
+                buildElement(of("p"), null, null)
+        ));
+        Policy policy = ConfigBuilder.buildFromModel(configModel).getEditWorkspacePolicy();
+        StringBuilder html = new StringBuilder("<p");
+        for (int i = 0; i <= PrefixAwarePolicyFactory.MAX_KNOWN_NAMES; i++) {
+            html.append(" data-n").append(i).append("=\"1\"");
+        }
+
+        PolicySanitizedHtmlResult result = policy.sanitize(html.append(">text</p>").toString());
+
+        assertFalse(result.isValid());
+        assertEquals("<p>text</p>", result.getSanitizedHtml());
+    }
+
+    private static final String[][] PREFIXES_WITH_TAGS_FORMATS_AND_DISALLOWED_RULES = {
+            // the prefix applies to the tags of the rule only:
+            {"<div data-x=\"1\">a</div><p data-x=\"2\">b</p>", "<div data-x=\"1\">a</div><p>b</p>"},
+            // the value must match the format of the rule:
+            {"<div data-count-a=\"12\" data-count-b=\"twelve\">a</div>", "<div data-count-a=\"12\">a</div>"},
+            // a disallowed prefix removes the names that an allowed rule keeps:
+            {"<p data-secret-key=\"k\" aria-label=\"Intro\">b</p>", "<p aria-label=\"Intro\">b</p>"},
+            // a disallowed prefix applies to the tags of its rule only:
+            {"<p data-private-a=\"1\">b</p><div data-private-a=\"1\">a</div>", "<p data-private-a=\"1\">b</p><div>a</div>"},
+            // the case of a name with a colon does not escape a disallowed prefix:
+            {"<div data-SECRET-k:x=\"1\">a</div>", "<div>a</div>"},
+    };
+
+    private static Policy buildPolicyWithPrefixesTagsFormatsAndDisallowedRules() throws ConfigurationException {
+        ConfigModel configModel = TestHelper.buildConfigModel();
+        configModel.getEditWorkspace().getAllowedRuleSet().setElements(of(
+                buildElement(of("div"), of("data-*", "data-SECRET-k:x"), null),
+                buildElement(of("div"), of("data-count-*"), "DIGITS"),
+                buildElement(of("p"), of("aria-*", "data-secret-key", "data-private-*"), null),
+                buildElement(of("div", "p"), null, null)
+        ));
+        RuleSetModel disallowedRuleSet = new RuleSetModel();
+        disallowedRuleSet.setElements(of(
+                buildElement(null, of("data-secret-*"), null),
+                buildElement(of("div"), of("data-private-*"), null)
+        ));
+        configModel.getEditWorkspace().setDisallowedRuleSet(disallowedRuleSet);
+        Map<String, String> formatPatterns = new HashMap<>();
+        formatPatterns.put("DIGITS", "^[0-9]+$");
+        configModel.setFormatDefinitions(formatPatterns);
+        return ConfigBuilder.buildFromModel(configModel).getEditWorkspacePolicy();
+    }
+
+    @SuppressWarnings("unused") // used by JUnitParams
+    private Object[] prefixesWithTagsFormatsAndDisallowedRules() {
+        return PREFIXES_WITH_TAGS_FORMATS_AND_DISALLOWED_RULES;
+    }
+
+    @Test
+    @Parameters(method = "prefixesWithTagsFormatsAndDisallowedRules")
+    public void GIVEN_attribute_prefixes_with_tags_formats_and_disallowed_rules_WHEN_sanitizing_THEN_string_is_sanitized(String html, String expectedHtml) throws ConfigurationException {
+        Policy policy = buildPolicyWithPrefixesTagsFormatsAndDisallowedRules();
+
+        String sanitized = policy.sanitize(html).getSanitizedHtml();
+
+        assertEquals(expectedHtml, sanitized);
+    }
+
+    @Test
+    public void GIVEN_one_policy_with_attribute_prefixes_WHEN_sanitizing_values_one_after_the_other_THEN_each_value_is_sanitized_as_by_a_new_policy() throws ConfigurationException {
+        Policy policy = buildPolicyWithPrefixesTagsFormatsAndDisallowedRules();
+
+        for (int pass = 0; pass < 2; pass++) {
+            for (String[] row : PREFIXES_WITH_TAGS_FORMATS_AND_DISALLOWED_RULES) {
+                assertEquals(row[1], policy.sanitize(row[0]).getSanitizedHtml());
+            }
+        }
+    }
+
+    @Test
+    @Parameters({
+            "0",
+            "257",
+    })
+    public void GIVEN_a_disallowed_prefix_over_an_exactly_allowed_name_WHEN_sanitizing_THEN_the_disallowed_prefix_applies_whatever_the_number_of_prefixed_names(int otherNames) throws ConfigurationException {
+        ConfigModel configModel = TestHelper.buildConfigModel();
+        configModel.getEditWorkspace().getAllowedRuleSet().setElements(of(
+                buildElement(null, of("data-toggle"), null),
+                buildElement(of("div", "p"), null, null)
+        ));
+        RuleSetModel disallowedRuleSet = new RuleSetModel();
+        disallowedRuleSet.setElements(of(buildElement(of("div"), of("data-*"), null)));
+        configModel.getEditWorkspace().setDisallowedRuleSet(disallowedRuleSet);
+        Policy policy = ConfigBuilder.buildFromModel(configModel).getEditWorkspacePolicy();
+        StringBuilder html = new StringBuilder("<div data-toggle=\"x\"");
+        for (int i = 0; i < otherNames; i++) {
+            html.append(" data-n").append(i).append("=\"1\"");
+        }
+
+        String sanitized = policy.sanitize(html.append(">a</div><p data-toggle=\"y\">b</p>").toString()).getSanitizedHtml();
+
+        assertEquals("<div>a</div><p data-toggle=\"y\">b</p>", sanitized);
+    }
+
+    @Test
+    public void GIVEN_attribute_prefixes_allowed_globally_WHEN_validating_names_at_the_edge_of_what_the_sanitizer_writes_THEN_only_the_valid_ones_are_kept() throws ConfigurationException {
+        ConfigModel configModel = TestHelper.buildConfigModel();
+        configModel.getEditWorkspace().getAllowedRuleSet().setElements(of(
+                buildElement(null, of("data-*"), null),
+                buildElement(of("p"), null, null)
+        ));
+        Policy policy = ConfigBuilder.buildFromModel(configModel).getEditWorkspacePolicy();
+        String longestName = "data-" + StringUtils.repeat('a', 123);
+
+        PolicySanitizedHtmlResult kept = policy.sanitize("<p data-x_y=\"1\" " + longestName + "=\"2\">text</p>");
+        PolicySanitizedHtmlResult removed = policy.sanitize("<p " + longestName + "a=\"3\">text</p>");
+
+        assertTrue(kept.isValid());
+        assertEquals("<p data-x_y=\"1\" " + longestName + "=\"2\">text</p>", kept.getSanitizedHtml());
+        assertFalse(removed.isValid());
+        assertEquals("<p>text</p>", removed.getSanitizedHtml());
+    }
+
+    @Test
+    public void GIVEN_a_disallowed_prefix_over_exactly_allowed_names_that_no_prefix_collects_WHEN_sanitizing_THEN_the_disallowed_prefix_applies() throws ConfigurationException {
+        ConfigModel configModel = TestHelper.buildConfigModel();
+        configModel.getEditWorkspace().getAllowedRuleSet().setElements(of(
+                buildElement(null, of("data-x:y", "DATA-TOGGLE"), null),
+                buildElement(of("div", "p"), null, null)
+        ));
+        RuleSetModel disallowedRuleSet = new RuleSetModel();
+        disallowedRuleSet.setElements(of(buildElement(of("div"), of("data-*"), null)));
+        configModel.getEditWorkspace().setDisallowedRuleSet(disallowedRuleSet);
+        Policy policy = ConfigBuilder.buildFromModel(configModel).getEditWorkspacePolicy();
+
+        // more prefixed names than the cap, so no name is collected and only the rule names reach the disallowed prefix
+        StringBuilder html = new StringBuilder("<div data-x:y=\"1\" data-toggle=\"2\"");
+        for (int i = 0; i <= PrefixAwarePolicyFactory.MAX_KNOWN_NAMES; i++) {
+            html.append(" data-n").append(i).append("=\"1\"");
+        }
+
+        String sanitized = policy.sanitize(html.append(">a</div><p data-x:y=\"3\" data-toggle=\"4\">b</p>").toString()).getSanitizedHtml();
+
+        assertEquals("<div>a</div><p data-x:y=\"3\" data-toggle=\"4\">b</p>", sanitized);
+    }
+
+    @Test
+    public void GIVEN_a_disallowed_prefix_with_a_format_WHEN_sanitizing_THEN_it_removes_the_names_it_matches_whatever_their_value() throws ConfigurationException {
+        ConfigModel configModel = TestHelper.buildConfigModel();
+        configModel.getEditWorkspace().getAllowedRuleSet().setElements(of(
+                buildElement(of("p"), of("data-*"), null),
+                buildElement(of("p"), null, null)
+        ));
+        RuleSetModel disallowedRuleSet = new RuleSetModel();
+        disallowedRuleSet.setElements(of(buildElement(null, of("data-secret-*"), "DIGITS")));
+        configModel.getEditWorkspace().setDisallowedRuleSet(disallowedRuleSet);
+        Map<String, String> formatPatterns = new HashMap<>();
+        formatPatterns.put("DIGITS", "^[0-9]+$");
+        configModel.setFormatDefinitions(formatPatterns);
+        Policy policy = ConfigBuilder.buildFromModel(configModel).getEditWorkspacePolicy();
+
+        String sanitized = policy.sanitize("<p data-secret-a=\"12\" data-secret-b=\"x\" data-id=\"1\">b</p>").getSanitizedHtml();
+
+        assertEquals("<p data-id=\"1\">b</p>", sanitized);
+    }
 }

@@ -98,6 +98,30 @@ describe('Test global default configuration', () => {
         });
     });
 
+    // ---------------------
+    // attribute prefixes :
+    // ---------------------
+
+    const prefixedAttributes = ['data-id="42"', 'data-toggle="tooltip"', 'data-chart-max="12 %"', 'aria-label="Intro"', 'aria-actions="menu"'];
+    prefixedAttributes.forEach(attribute => {
+        it(`${attribute} is allowed by a prefix rule`, () => {
+            modifyAndCheck(`<div ${attribute}>sample</div>`);
+        });
+    });
+    const htmxDataAttributes = ['data-hx-get="/logout"', 'DATA-HX-TRIGGER="load"'];
+    htmxDataAttributes.forEach(attribute => {
+        it(`${attribute} is not allowed, even with the data-* prefix rule`, () => {
+            mutateNodeProperty(PATH, 'prop', `<div ${attribute}>sample</div>`).then(response => {
+                expectHtmlValidationError(response);
+            });
+        });
+    });
+    it('an attribute that only looks like a prefix is not allowed', () => {
+        mutateNodeProperty(PATH, 'prop', '<div dataset="1">sample</div>').then(response => {
+            expectHtmlValidationError(response);
+        });
+    });
+
     // -------------------
     // inline formatting :
     // -------------------

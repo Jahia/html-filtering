@@ -174,6 +174,29 @@ Each rule can specify:
 - `attributes`: Which attributes are allowed for those tags. Specifying attributes without tags means that those attributes are allowed on any tags
 - `format`: A reference to a format definition that the attribute(s) values must match
 
+##### Attribute prefixes
+
+An attribute name that ends in `-*` is a prefix. The rule applies to every attribute whose name starts with that prefix. For example, `data-*` applies to `data-id` and to `data-toggle`. A prefix works in `allowedRuleSet` and in `disallowedRuleSet`, with or without `tags` and `format`:
+
+```yaml
+allowedRuleSet:
+  elements:
+    - attributes: ['aria-*']
+    - attributes: ['data-chart-*']
+      tags: [div]
+      format: NUMBER_OR_PERCENT
+```
+
+The global default configuration allows `aria-*` and `data-*` on every element, with any value.
+
+A prefix matches only a name of 128 characters or fewer that holds letters, digits, `-` and `_`, and that ends with a letter or a digit. The module compares the names in lower case. The module removes another name that starts with the prefix, such as a name with `:` or `/`. When an HTML value has more than 256 different names that match a prefix, the module removes them, except a name that a rule names exactly, which keeps its rules.
+
+The module refuses a configuration with a `*` at another place in an attribute name, such as a bare `*` or `data*`. A prefix starts with a letter and holds up to 127 letters, digits, `-` and `_`, so the module also refuses `ng:-*` or `1x-*`. A disallowed prefix also removes each attribute that a rule allows exactly and whose name starts with the prefix. A `format` on a disallowed rule does not narrow it: the rule removes the attribute whatever its value, as it does for an exact name. The module also refuses an `allowedRuleSet` that names a `data-hx-*` attribute. htmx reads `data-hx-*` attributes as its `hx-*` attributes, so the module always removes them, also where a rule allows `data-*`.
+
+:::warning
+A script of the page can read a `data-*` attribute and run code from its value. For example, the tooltips of Bootstrap 3 read `data-html`. With the `SANITIZE` or `REJECT` strategy, allow `data-*` only if you know the scripts that your pages load. Otherwise, replace `data-*` with the names that your templates use.
+:::
+
 The `protocols` section defines which URL protocols are allowed in attributes like `href` and `src`.
 
 :::info

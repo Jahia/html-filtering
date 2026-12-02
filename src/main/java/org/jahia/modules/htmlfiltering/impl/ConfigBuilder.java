@@ -14,6 +14,7 @@ import org.jahia.modules.htmlfiltering.model.PolicyModel;
 import org.jahia.modules.htmlfiltering.model.RuleSetModel;
 import org.osgi.service.cm.ConfigurationException;
 import org.owasp.html.HtmlPolicyBuilder;
+import org.owasp.html.PolicyFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -21,15 +22,19 @@ import javax.validation.ConstraintViolation;
 import javax.validation.Validation;
 import javax.validation.Validator;
 import javax.validation.ValidatorFactory;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Dictionary;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Builder class for creating an {@link Config} object from a set of properties.
@@ -110,19 +115,56 @@ public class ConfigBuilder {
     }
 
     static Policy buildPolicy(Map<String, Pattern> formatPatterns, PolicyModel policyModel) {
-
-        // Configure OWASP
-        HtmlPolicyBuilder builder = new HtmlPolicyBuilder();
-        processRuleSet(builder, policyModel.getAllowedRuleSet(), formatPatterns,
-                HtmlPolicyBuilder::allowAttributes, HtmlPolicyBuilder::allowElements, HtmlPolicyBuilder::allowTextIn, HtmlPolicyBuilder::allowUrlProtocols);
-        processRuleSet(builder, policyModel.getDisallowedRuleSet(), formatPatterns,
-                HtmlPolicyBuilder::disallowAttributes, HtmlPolicyBuilder::disallowElements, HtmlPolicyBuilder::disallowTextIn, HtmlPolicyBuilder::disallowUrlProtocols);
+        Set<String> ruleNames = readAttributeNames(policyModel);
+        PrefixAwarePolicyFactory policyFactory = new PrefixAwarePolicyFactory(readAttributePrefixes(policyModel),
+                prefixedNames -> buildPolicyFactory(formatPatterns, policyModel, ruleNames, prefixedNames));
 
         return new PolicyImpl(readStrategy(policyModel),
                 createPropsByNodeType(policyModel.getProcess(), "process"),
                 createPropsByNodeType(policyModel.getSkip(), "skip"),
                 policyModel.getSkipOnPermissions() != null ? policyModel.getSkipOnPermissions() : Collections.emptyList(),
-                builder.toFactory());
+                policyFactory);
+    }
+
+    /**
+     * Builds the OWASP factory of the policy, where each attribute prefix of a rule stands for the given names.
+     * A disallowed prefix also stands for the exact names of the rules that start with it, so it removes them whatever
+     * the HTML holds.
+     *
+     * @param ruleNames     the exact attribute names of the rules
+     * @param prefixedNames the attribute names that each prefix of the rules stands for
+     */
+    private static PolicyFactory buildPolicyFactory(Map<String, Pattern> formatPatterns, PolicyModel policyModel,
+                                                    Set<String> ruleNames, Set<String> prefixedNames) {
+        Set<String> disallowedPrefixedNames = new HashSet<>(prefixedNames);
+        disallowedPrefixedNames.addAll(ruleNames);
+        HtmlPolicyBuilder builder = new HtmlPolicyBuilder();
+        processRuleSet(builder, policyModel.getAllowedRuleSet(), formatPatterns, prefixedNames,
+                HtmlPolicyBuilder::allowAttributes, HtmlPolicyBuilder::allowElements, HtmlPolicyBuilder::allowTextIn, HtmlPolicyBuilder::allowUrlProtocols);
+        processRuleSet(builder, policyModel.getDisallowedRuleSet(), formatPatterns, disallowedPrefixedNames,
+                HtmlPolicyBuilder::disallowAttributes, HtmlPolicyBuilder::disallowElements, HtmlPolicyBuilder::disallowTextIn, HtmlPolicyBuilder::disallowUrlProtocols);
+        return builder.toFactory();
+    }
+
+    private static Set<String> readAttributePrefixes(PolicyModel policyModel) {
+        return ruleAttributes(policyModel)
+                .filter(PrefixAwarePolicyFactory::isPrefix)
+                .map(PrefixAwarePolicyFactory::prefixOf)
+                .collect(Collectors.toSet());
+    }
+
+    private static Set<String> readAttributeNames(PolicyModel policyModel) {
+        return ruleAttributes(policyModel)
+                .filter(attribute -> !PrefixAwarePolicyFactory.isPrefix(attribute))
+                .collect(Collectors.toSet());
+    }
+
+    private static Stream<String> ruleAttributes(PolicyModel policyModel) {
+        return Stream.of(policyModel.getAllowedRuleSet(), policyModel.getDisallowedRuleSet())
+                .filter(Objects::nonNull)
+                .flatMap(ruleSet -> ruleSet.getElements().stream())
+                .filter(element -> element.getAttributes() != null)
+                .flatMap(element -> element.getAttributes().stream());
     }
 
     private static Map<String, Set<String>> createPropsByNodeType(List<String> propsByNodeType, String configSectionName) {
@@ -184,13 +226,13 @@ public class ConfigBuilder {
     }
 
     private static void processRuleSet(HtmlPolicyBuilder builder, RuleSetModel ruleSet,
-                                       Map<String, Pattern> formatPatterns,
+                                       Map<String, Pattern> formatPatterns, Set<String> prefixedNames,
                                        AttributeBuilderHandlerFunction attributeBuilderHandlerFunction,
                                        BuilderHandlerFunction tagHandler, BuilderHandlerFunction textContentHandler, BuilderHandlerFunction protocolHandler) {
         if (ruleSet != null) {
             // Apply element rules
             for (ElementModel element : ruleSet.getElements()) {
-                processElement(builder, formatPatterns, attributeBuilderHandlerFunction, tagHandler, textContentHandler, element);
+                processElement(builder, formatPatterns, prefixedNames, attributeBuilderHandlerFunction, tagHandler, textContentHandler, element);
             }
 
             // Apply protocol rules
@@ -200,7 +242,7 @@ public class ConfigBuilder {
         }
     }
 
-    private static void processElement(HtmlPolicyBuilder builder, Map<String, Pattern> formatPatterns,
+    private static void processElement(HtmlPolicyBuilder builder, Map<String, Pattern> formatPatterns, Set<String> prefixedNames,
                                        AttributeBuilderHandlerFunction attributeBuilderHandlerFunction,
                                        BuilderHandlerFunction tagHandler, BuilderHandlerFunction textContentHandler, ElementModel element) {
         boolean noTags = CollectionUtils.isEmpty(element.getTags());
@@ -209,8 +251,12 @@ public class ConfigBuilder {
             tagHandler.handle(builder, element.getTags().toArray(new String[0]));
             textContentHandler.handle(builder, element.getTags().toArray(new String[0]));
         } else {
-            HtmlPolicyBuilder.AttributeBuilder attributeBuilder =
-                    attributeBuilderHandlerFunction.handle(builder, element.getAttributes().toArray(new String[0]));
+            String[] attributes = namesOf(element.getAttributes(), prefixedNames);
+            if (attributes.length == 0) {
+                // The rule names prefixes only, and none of the prefixed names starts with one of them
+                return;
+            }
+            HtmlPolicyBuilder.AttributeBuilder attributeBuilder = attributeBuilderHandlerFunction.handle(builder, attributes);
 
             // Handle format pattern for allowed attributes only
             if (element.getFormat() != null) {
@@ -225,6 +271,22 @@ public class ConfigBuilder {
                 attributeBuilder.onElements(element.getTags().toArray(new String[0]));
             }
         }
+    }
+
+    /**
+     * Gives the attribute names of a rule, where each prefix stands for the names that start with it.
+     */
+    private static String[] namesOf(List<String> ruleAttributes, Set<String> prefixedNames) {
+        List<String> names = new ArrayList<>();
+        for (String attribute : ruleAttributes) {
+            if (PrefixAwarePolicyFactory.isPrefix(attribute)) {
+                String prefix = PrefixAwarePolicyFactory.prefixOf(attribute);
+                prefixedNames.stream().filter(name -> name.toLowerCase(Locale.ROOT).startsWith(prefix)).forEach(names::add);
+            } else {
+                names.add(attribute);
+            }
+        }
+        return names.toArray(new String[0]);
     }
 
     @FunctionalInterface

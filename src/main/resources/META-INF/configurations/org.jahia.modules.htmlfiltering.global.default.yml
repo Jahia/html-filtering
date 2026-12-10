@@ -20,7 +20,6 @@ htmlFiltering:
         # Global attributes — apply to every HTML element
         # Excluded intentionally:
         #   - event handlers (onclick, oninput, …)             → XSS vectors
-        #   - data-* generic attributes                        → readable/writable from JavaScript
         #   - contenteditable                                  → enables in-browser editing
         #   - is                                               → web-component upgrade, potential attack surface
         #   - id                                               → allowed below with format validation
@@ -38,28 +37,12 @@ htmlFiltering:
         - attributes: [ itemscope ]  # boolean, no value
 
         # ARIA attributes — required for accessible rich content (https://www.w3.org/TR/wai-aria/)
-        - attributes: [
-            aria-activedescendant, aria-atomic, aria-autocomplete,
-            aria-braillelabel, aria-brailleroledescription,
-            aria-busy,
-            aria-checked, aria-colcount, aria-colindex, aria-colindextext, aria-colspan,
-            aria-controls, aria-current,
-            aria-describedby, aria-description, aria-details, aria-disabled, aria-dropeffect,
-            aria-errormessage, aria-expanded,
-            aria-flowto,
-            aria-grabbed,
-            aria-haspopup, aria-hidden,
-            aria-invalid,
-            aria-keyshortcuts,
-            aria-label, aria-labelledby, aria-level, aria-live,
-            aria-modal, aria-multiline, aria-multiselectable,
-            aria-orientation, aria-owns,
-            aria-placeholder, aria-posinset, aria-pressed,
-            aria-readonly, aria-relevant, aria-required,
-            aria-roledescription, aria-rowcount, aria-rowindex, aria-rowindextext, aria-rowspan,
-            aria-selected, aria-setsize, aria-sort,
-            aria-valuemax, aria-valuemin, aria-valuenow, aria-valuetext
-          ]
+        # A name that ends in '-*' is a prefix: browsers run no code from aria-* attributes
+        - attributes: [ 'aria-*' ]
+
+        # Custom data attributes of editors and templates (https://html.spec.whatwg.org/#custom-data-attribute)
+        # Page scripts can read them, such as the data-toggle of Bootstrap. html-filtering always removes the data-hx-* attributes of htmx
+        - attributes: [ 'data-*' ]
 
         # -------------------------------------------------------
         # Inline (text-level / phrasing) elements
@@ -274,7 +257,6 @@ htmlFiltering:
         # Global attributes — apply to every HTML element
         # Excluded intentionally:
         #   - event handlers (onclick, oninput, …)             → XSS vectors
-        #   - data-* generic attributes                        → readable/writable from JavaScript
         #   - contenteditable                                  → enables in-browser editing
         #   - is                                               → web-component upgrade, potential attack surface
         #   - id                                               → allowed below with format validation
@@ -292,28 +274,12 @@ htmlFiltering:
         - attributes: [ itemscope ]  # boolean, no value
 
         # ARIA attributes — required for accessible rich content (https://www.w3.org/TR/wai-aria/)
-        - attributes: [
-          aria-activedescendant, aria-atomic, aria-autocomplete,
-          aria-braillelabel, aria-brailleroledescription,
-          aria-busy,
-          aria-checked, aria-colcount, aria-colindex, aria-colindextext, aria-colspan,
-          aria-controls, aria-current,
-          aria-describedby, aria-description, aria-details, aria-disabled, aria-dropeffect,
-          aria-errormessage, aria-expanded,
-          aria-flowto,
-          aria-grabbed,
-          aria-haspopup, aria-hidden,
-          aria-invalid,
-          aria-keyshortcuts,
-          aria-label, aria-labelledby, aria-level, aria-live,
-          aria-modal, aria-multiline, aria-multiselectable,
-          aria-orientation, aria-owns,
-          aria-placeholder, aria-posinset, aria-pressed,
-          aria-readonly, aria-relevant, aria-required,
-          aria-roledescription, aria-rowcount, aria-rowindex, aria-rowindextext, aria-rowspan,
-          aria-selected, aria-setsize, aria-sort,
-          aria-valuemax, aria-valuemin, aria-valuenow, aria-valuetext
-        ]
+        # A name that ends in '-*' is a prefix: browsers run no code from aria-* attributes
+        - attributes: [ 'aria-*' ]
+
+        # Custom data attributes of editors and templates (https://html.spec.whatwg.org/#custom-data-attribute)
+        # Page scripts can read them, such as the data-toggle of Bootstrap. html-filtering always removes the data-hx-* attributes of htmx
+        - attributes: [ 'data-*' ]
 
         # -------------------------------------------------------
         # Inline (text-level / phrasing) elements

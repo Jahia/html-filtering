@@ -60,10 +60,19 @@ public final class PolicyImpl implements Policy {
      * This is useful for cases where certain permissions should bypass the HTML filtering policy.
      */
     final List<String> skipOnPermissions;
-    private final PolicyFactory policyFactory;
+    private final PrefixAwarePolicyFactory policyFactory;
 
+    /**
+     * Creates a policy whose rules name every attribute exactly.
+     */
     public PolicyImpl(Strategy strategy, Map<String, Set<String>> propsToProcessByNodeType, Map<String, Set<String>> propsToSkipByNodeType,
                       List<String> skipOnPermissions, PolicyFactory policyFactory) {
+        this(strategy, propsToProcessByNodeType, propsToSkipByNodeType, skipOnPermissions,
+                new PrefixAwarePolicyFactory(Collections.emptySet(), prefixedNames -> policyFactory));
+    }
+
+    PolicyImpl(Strategy strategy, Map<String, Set<String>> propsToProcessByNodeType, Map<String, Set<String>> propsToSkipByNodeType,
+               List<String> skipOnPermissions, PrefixAwarePolicyFactory policyFactory) {
         this.strategy = strategy;
         this.propsToProcessByNodeType = propsToProcessByNodeType;
         this.propsToSkipByNodeType = propsToSkipByNodeType;
@@ -94,7 +103,7 @@ public final class PolicyImpl implements Policy {
     @Override
     public PolicySanitizedHtmlResult sanitize(String htmlText) {
         PolicySanitizedHtmlResultImpl result = new PolicySanitizedHtmlResultImpl();
-        String sanitized = policyFactory.sanitize(htmlText, new HtmlChangeListener<PolicySanitizedHtmlResultImpl>() {
+        String sanitized = policyFactory.forHtml(htmlText).sanitize(htmlText, new HtmlChangeListener<PolicySanitizedHtmlResultImpl>() {
             @Override
             public void discardedTag(PolicySanitizedHtmlResultImpl context, String elementName) {
                 context.addRejectedTag(elementName);

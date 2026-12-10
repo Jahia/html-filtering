@@ -75,6 +75,15 @@ describe('Test sanitization behavior of the global default configuration rule se
         });
     });
 
+    // ---------------------
+    // attribute prefixes :
+    // ---------------------
+
+    it('data-* and aria-* attributes are kept, and the data-hx-* attributes of htmx are removed by the sanitizer', () => {
+        const text = '<div data-id="42" data-hx-get="/logout" aria-label="Intro" DATA-HX-TRIGGER="load" data-toggle="tooltip">sample</div>';
+        modifyAndCheck(text, '<div data-id="42" aria-label="Intro" data-toggle="tooltip">sample</div>');
+    });
+
     // -------------------
     // inline formatting :
     // -------------------

@@ -2,6 +2,7 @@ package org.jahia.modules.htmlfiltering.impl;
 
 import junitparams.JUnitParamsRunner;
 import junitparams.Parameters;
+import org.apache.commons.lang3.StringUtils;
 import org.jahia.modules.htmlfiltering.Policy;
 import org.jahia.modules.htmlfiltering.Strategy;
 import org.jahia.modules.htmlfiltering.impl.config.Config;
@@ -537,6 +538,131 @@ public class ConfigBuilderTest {
         ValidationConfigurationException exception = assertThrows(ValidationConfigurationException.class, () -> buildFromModel(configModel));
 
         assertContainsExactValidationError(exception, "liveWorkspace.allowedRuleSet.elements.[0].format", "Format 'UNDEFINED_FORMAT' not defined under 'formatDefinitions'");
+    }
+
+    //-----------------
+    // attribute names
+    //-----------------
+
+    @Test
+    @Parameters({
+            "id",
+            "data-*",
+            "DATA-*",
+            "aria-*",
+            "data-chart-*",
+            "data_x-*",
+            "h5-*",
+    })
+    public void GIVEN_an_attribute_name_or_prefix_WHEN_building_THEN_success(String attribute) throws ConfigurationException {
+        ConfigModel configModel = TestHelper.buildConfigModel();
+        configModel.getEditWorkspace().getAllowedRuleSet().getElements().get(0).setAttributes(of(attribute));
+
+        assertNotNull(buildFromModel(configModel));
+    }
+
+    @Test
+    @Parameters({
+            "*",
+            "*-*",
+            "-*",
+            "data*",
+            "da*ta",
+            "data-*-id",
+            // a prefix holds only letters, digits, '-' and '_', and starts with a letter:
+            "ng:-*",
+            "my attr-*",
+            "1x-*",
+    })
+    public void GIVEN_an_attribute_with_a_misplaced_wildcard_WHEN_building_THEN_validation_error(String attribute) {
+        ConfigModel configModel = TestHelper.buildConfigModel();
+        configModel.getEditWorkspace().getAllowedRuleSet().getElements().get(0).setAttributes(of(attribute));
+
+        ValidationConfigurationException exception = assertThrows(ValidationConfigurationException.class, () -> buildFromModel(configModel));
+
+        assertContainsExactValidationError(exception, "editWorkspace.allowedRuleSet.elements.[0].attributes",
+                "Attribute '" + attribute + "' is not valid: '*' is allowed only at the end of a prefix that starts with a letter and holds up to 127 letters, digits, '-' and '_', such as 'data-*'");
+    }
+
+    @Test
+    public void GIVEN_prefixes_of_127_and_128_characters_WHEN_building_THEN_only_the_first_is_accepted() throws ConfigurationException {
+        String longestPrefix = "a" + StringUtils.repeat('b', 125) + "-*";
+        String tooLongPrefix = "a" + StringUtils.repeat('b', 126) + "-*";
+        ConfigModel configModel = TestHelper.buildConfigModel();
+        configModel.getEditWorkspace().getAllowedRuleSet().getElements().get(0).setAttributes(of(longestPrefix));
+        assertNotNull(buildFromModel(configModel));
+        configModel.getEditWorkspace().getAllowedRuleSet().getElements().get(0).setAttributes(of(tooLongPrefix));
+
+        ValidationConfigurationException exception = assertThrows(ValidationConfigurationException.class, () -> buildFromModel(configModel));
+
+        assertContainsExactValidationError(exception, "editWorkspace.allowedRuleSet.elements.[0].attributes",
+                "Attribute '" + tooLongPrefix + "' is not valid: '*' is allowed only at the end of a prefix that starts with a letter and holds up to 127 letters, digits, '-' and '_', such as 'data-*'");
+    }
+
+    @Test
+    public void GIVEN_a_blank_attribute_name_WHEN_building_THEN_validation_error() {
+        ConfigModel configModel = TestHelper.buildConfigModel();
+        configModel.getEditWorkspace().getAllowedRuleSet().getElements().get(0).setAttributes(of("class", " "));
+
+        ValidationConfigurationException exception = assertThrows(ValidationConfigurationException.class, () -> buildFromModel(configModel));
+
+        assertContainsExactValidationError(exception, "editWorkspace.allowedRuleSet.elements.[0].attributes",
+                "Attribute names cannot be empty");
+    }
+
+    @Test
+    @Parameters({
+            "",
+            "null",
+    })
+    public void GIVEN_an_empty_attribute_name_WHEN_building_THEN_validation_error(String attribute) {
+        String name = "null".equals(attribute) ? null : attribute;
+        ConfigModel configModel = TestHelper.buildConfigModel();
+        configModel.getEditWorkspace().getAllowedRuleSet().getElements().get(0).setAttributes(of("class", name));
+
+        ValidationConfigurationException exception = assertThrows(ValidationConfigurationException.class, () -> buildFromModel(configModel));
+
+        assertContainsExactValidationError(exception, "editWorkspace.allowedRuleSet.elements.[0].attributes",
+                "Attribute names cannot be empty");
+    }
+
+    @Test
+    public void GIVEN_a_bare_wildcard_in_the_disallowed_rule_set_of_the_live_workspace_WHEN_building_THEN_validation_error() {
+        ConfigModel configModel = TestHelper.buildConfigModel();
+        RuleSetModel disallowedRuleSet = new RuleSetModel();
+        disallowedRuleSet.setElements(of(buildElement(null, of("*"), null)));
+        configModel.getLiveWorkspace().setDisallowedRuleSet(disallowedRuleSet);
+
+        ValidationConfigurationException exception = assertThrows(ValidationConfigurationException.class, () -> buildFromModel(configModel));
+
+        assertContainsExactValidationError(exception, "liveWorkspace.disallowedRuleSet.elements.[0].attributes",
+                "Attribute '*' is not valid: '*' is allowed only at the end of a prefix that starts with a letter and holds up to 127 letters, digits, '-' and '_', such as 'data-*'");
+    }
+
+    @Test
+    @Parameters({
+            "data-hx-get",
+            "DATA-HX-POST",
+            "data-hx-*",
+    })
+    public void GIVEN_an_allowed_htmx_data_attribute_WHEN_building_THEN_validation_error(String attribute) {
+        ConfigModel configModel = TestHelper.buildConfigModel();
+        configModel.getLiveWorkspace().getAllowedRuleSet().getElements().get(0).setAttributes(of("class", attribute));
+
+        ValidationConfigurationException exception = assertThrows(ValidationConfigurationException.class, () -> buildFromModel(configModel));
+
+        assertContainsExactValidationError(exception, "liveWorkspace.allowedRuleSet.elements.[0].attributes",
+                "Attribute '" + attribute + "' cannot be allowed: html-filtering always removes the data-hx-* attributes of htmx");
+    }
+
+    @Test
+    public void GIVEN_a_disallowed_htmx_data_attribute_WHEN_building_THEN_success() throws ConfigurationException {
+        ConfigModel configModel = TestHelper.buildConfigModel();
+        RuleSetModel disallowedRuleSet = new RuleSetModel();
+        disallowedRuleSet.setElements(of(buildElement(null, of("data-hx-*"), null)));
+        configModel.getEditWorkspace().setDisallowedRuleSet(disallowedRuleSet);
+
+        assertNotNull(buildFromModel(configModel));
     }
 
     //---------------------

@@ -1,0 +1,21 @@
+htmlFiltering:
+  editWorkspace:
+    strategy: REJECT
+    skipOnPermissions: ['site-admin']
+    process: ['nt:base.*']
+    # Edit allows no <p> here, unlike the strict rules, so a run that reads these rules lists content A.
+    allowedRuleSet:
+      elements:
+        - tags: [img]
+        - attributes: [src]
+          tags: [img]
+  liveWorkspace:
+    strategy: SANITIZE
+    skipOnPermissions: ['site-admin']
+    process: ['nt:base.*']
+    # Live allows no <p> and no onerror, so a Live run tells the workspace and the policy it read from the items.
+    allowedRuleSet:
+      elements:
+        - tags: [img]
+        - attributes: [src]
+          tags: [img]

@@ -1,0 +1,77 @@
+{
+  "label": "HTML-Filterung",
+  "report": {
+    "nav": "HTML-Filterbericht",
+    "title": "HTML-Filterbericht: {{siteName}}",
+    "runReport": "Bericht ausführen",
+    "exportCsv": "Als CSV exportieren",
+    "refresh": "Aktualisieren",
+    "workspace": {
+      "EDIT": "Bearbeitung",
+      "LIVE": "Live"
+    },
+    "run": {
+      "title": "HTML-Filterbericht ausführen",
+      "editDescription": "Prüft den bearbeiteten Inhalt mit der editWorkspace-Richtlinie der Site.",
+      "liveDescription": "Prüft den veröffentlichten Inhalt mit der liveWorkspace-Richtlinie der Site.",
+      "start": "Ausführen",
+      "cancel": "Abbrechen"
+    },
+    "state": {
+      "neverTitle": "Nie ausgeführt",
+      "never": "Der Bericht wurde auf dieser Site noch nicht ausgeführt. Klicken Sie auf „Bericht ausführen“, um den Inhalt der Site zu prüfen.",
+      "RUNNINGTitle": "Läuft im Arbeitsbereich {{workspace}}",
+      "RUNNING": "Bisher {{count}} Einträge gefunden. Die Seite wird am Ende des Berichts aktualisiert.",
+      "DONETitle": "Abgeschlossen im Arbeitsbereich {{workspace}}",
+      "DONE": "Der Bericht hat am {{date}} die ganze Site geprüft und {{count}} Einträge gefunden.",
+      "LIMIT_REACHEDTitle": "Am Limit gestoppt im Arbeitsbereich {{workspace}}",
+      "LIMIT_REACHED": "Der Bericht wurde am {{date}} nach {{max}} Einträgen gestoppt. Weitere Inhalte können die Regeln verletzen.",
+      "FAILEDTitle": "Fehlgeschlagen im Arbeitsbereich {{workspace}}",
+      "FAILED": "Der am {{started}} gestartete Lauf wurde nicht abgeschlossen. Er wurde wegen eines Fehlers gestoppt, oder er endete, ohne sein Ergebnis zu speichern, zum Beispiel beim Neustart des Verarbeitungsknotens. Das Protokoll des Verarbeitungsknotens nennt den Grund."
+    },
+    "alreadyRunningTitle": "Ein Bericht läuft bereits",
+    "alreadyRunning": "Auf der Plattform läuft jeweils nur ein Bericht. Führen Sie den Bericht erneut aus, wenn der laufende Bericht beendet ist.",
+    "columns": {
+      "path": "Pfad",
+      "property": "Eigenschaft",
+      "language": "Sprache",
+      "markups": "Markups",
+      "markup": "Markups enthalten"
+    },
+    "filters": {
+      "chip": "{{name}}: {{value}}",
+      "chipName": "{{name}}:",
+      "clearOne": "Filter {{name}} löschen",
+      "close": "Schließen",
+      "pathPlaceholder": "Zum Beispiel {{example}}",
+      "pathHint": "Behält die Zeilen des Inhalts unter diesem Pfad.",
+      "pickPath": "Inhalt auswählen",
+      "markupPlaceholder": "Zum Beispiel script oder onerror",
+      "markupHint": "Behält die Zeilen, deren Markups diesen Tag oder dieses Attribut enthalten.",
+      "noMatch": "Keine Zeile entspricht den Filtern."
+    },
+    "pagination": {
+      "itemsPerPage": "Zeilen pro Seite",
+      "of": "von"
+    },
+    "empty": "Der Bericht hat keinen Inhalt gefunden, der die HTML-Filterregeln verletzt.",
+    "errorTitle": "Der Bericht kann nicht angezeigt werden",
+    "error": "Beim Lesen des Berichts ist ein Fehler aufgetreten.",
+    "accessDenied": "Sie haben keine Berechtigung, den HTML-Filterbericht dieser Site anzuzeigen.",
+    "runFailedTitle": "Der Bericht wurde nicht gestartet",
+    "runFailed": "Beim Starten des Berichts ist ein Fehler aufgetreten. Versuchen Sie es erneut, oder lesen Sie das Protokoll des Servers.",
+    "exportFailedTitle": "Der Export ist fehlgeschlagen",
+    "exportFailed": "Beim Exportieren des Berichts ist ein Fehler aufgetreten. Versuchen Sie es erneut, oder lesen Sie das Protokoll des Servers.",
+    "actionAccessDenied": "Sie haben keine Berechtigung, den HTML-Filterbericht dieser Site auszuführen, zu exportieren oder zu löschen.",
+    "deleteReport": "Bericht löschen",
+    "deleteFailedTitle": "Der Bericht wurde nicht gelöscht",
+    "deleteFailed": "Beim Löschen des Berichts ist ein Fehler aufgetreten. Versuchen Sie es erneut, oder lesen Sie das Protokoll des Servers.",
+    "deleteRunning": "Ein Lauf dieser Site ist im Gange. Löschen Sie den Bericht, sobald er beendet ist.",
+    "delete": {
+      "title": "Bericht löschen",
+      "text": "Die Zeilen des letzten Laufs dieser Site werden gelöscht. Der nächste Lauf erstellt den Bericht neu.",
+      "cancel": "Abbrechen",
+      "confirm": "Löschen"
+    }
+  }
+}

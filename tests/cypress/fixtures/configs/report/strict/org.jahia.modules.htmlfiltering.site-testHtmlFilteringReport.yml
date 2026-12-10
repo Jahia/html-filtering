@@ -1,0 +1,20 @@
+htmlFiltering:
+  editWorkspace:
+    strategy: REJECT
+    skipOnPermissions: []
+    process: ['nt:base.*']
+    allowedRuleSet:
+      elements:
+        - tags: [p, img]
+        - attributes: [src]
+          tags: [img]
+  liveWorkspace:
+    strategy: SANITIZE
+    skipOnPermissions: []
+    process: ['nt:base.*']
+    # Live allows no <p> and no onerror, so a Live run tells the workspace and the policy it read from the items.
+    allowedRuleSet:
+      elements:
+        - tags: [img]
+        - attributes: [src]
+          tags: [img]

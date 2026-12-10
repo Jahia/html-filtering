@@ -1,0 +1,7 @@
+query storedReport($path: String!) {
+    jcr {
+        nodeByPath(path: $path) {
+            uuid
+        }
+    }
+}

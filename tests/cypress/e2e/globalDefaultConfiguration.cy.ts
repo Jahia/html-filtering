@@ -1,5 +1,5 @@
 import {addNode, createSite, deleteSite} from '@jahia/cypress';
-import {expectHtmlValidationError, mutateNodeProperty} from '../fixtures/utils';
+import {expectHtmlValidationError, installGlobalDefaultRules, mutateNodeProperty, removeGlobalCustomConfig} from '../fixtures/utils';
 
 /**
  * Test scenarios for the global default configuration (org.jahia.modules.htmlfiltering.global.default.yml).
@@ -11,6 +11,7 @@ describe('Test global default configuration', () => {
     const PATH = `/sites/${SITE_KEY}/home/pagecontent/${NODE}`;
 
     before(() => {
+        installGlobalDefaultRules('REJECT', 'SANITIZE');
         createSite(SITE_KEY, {locale: 'en', serverName: 'localhost', templateSet: 'html-filtering-test-module'});
         addNode({
             parentPathOrId: `/sites/${SITE_KEY}/home`,
@@ -28,6 +29,7 @@ describe('Test global default configuration', () => {
 
     after(() => {
         deleteSite(SITE_KEY);
+        removeGlobalCustomConfig();
     });
 
     function modifyAndCheck(text: string) {

@@ -1,5 +1,7 @@
 package org.jahia.modules.htmlfiltering.impl;
 
+import com.fasterxml.jackson.dataformat.javaprop.JavaPropsMapper;
+import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
 import junitparams.JUnitParamsRunner;
 import junitparams.Parameters;
 import org.jahia.modules.htmlfiltering.Policy;
@@ -13,14 +15,22 @@ import org.jahia.modules.htmlfiltering.model.validation.constraints.RequiresTags
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.osgi.service.cm.ConfigurationException;
+import org.slf4j.Logger;
 
 import javax.validation.constraints.NotEmpty;
 import javax.validation.constraints.NotNull;
+import java.io.IOException;
+import java.io.InputStream;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Dictionary;
 import java.util.HashMap;
+import java.util.Hashtable;
+import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 
 import static org.jahia.modules.htmlfiltering.impl.ConfigBuilder.buildFromModel;
 import static org.jahia.modules.htmlfiltering.impl.TestHelper.assertContainsExactValidationError;
@@ -155,6 +165,7 @@ public class ConfigBuilderTest {
     @Parameters({
             "REJECT, REJECT",
             "SANITIZE, SANITIZE",
+            "DISABLED, DISABLED",
     })
     public void GIVEN_the_edit_workspace_with_a_specific_strategy_WHEN_building_THEN_the_strategy_matches(PolicyModel.PolicyStrategy strategyModel, Strategy expectedStrategy) throws ConfigurationException {
         ConfigModel configModel = TestHelper.buildConfigModel();
@@ -171,6 +182,7 @@ public class ConfigBuilderTest {
     @Parameters({
             "REJECT, REJECT",
             "SANITIZE, SANITIZE",
+            "DISABLED, DISABLED",
     })
     public void GIVEN_the_live_workspace_with_a_specific_strategy_WHEN_building_THEN_the_strategy_matches(PolicyModel.PolicyStrategy strategyModel, Strategy expectedStrategy) throws ConfigurationException {
         ConfigModel configModel = TestHelper.buildConfigModel();
@@ -180,6 +192,141 @@ public class ConfigBuilderTest {
         Policy policy = config.getLiveWorkspacePolicy();
 
         assertEquals(expectedStrategy, policy.getStrategy());
+    }
+
+    @Test
+    @Parameters({
+            "DISABLED",
+            "disabled",
+            "Disabled",
+    })
+    public void GIVEN_properties_with_the_disabled_strategy_in_any_case_WHEN_building_THEN_the_strategy_is_disabled(String strategyValue) throws ConfigurationException {
+        Dictionary<String, Object> properties = buildMinimalProperties(strategyValue, strategyValue);
+
+        Config config = ConfigBuilder.build(properties);
+
+        assertEquals(Strategy.DISABLED, config.getEditWorkspacePolicy().getStrategy());
+        assertEquals(Strategy.DISABLED, config.getLiveWorkspacePolicy().getStrategy());
+    }
+
+    @Test
+    public void GIVEN_properties_with_an_unknown_strategy_WHEN_building_THEN_configuration_error() {
+        Dictionary<String, Object> properties = buildMinimalProperties("DRY_RUN", "SANITIZE");
+
+        assertThrows(ConfigurationException.class, () -> ConfigBuilder.build(properties));
+    }
+
+    @Test
+    @Parameters({
+            "DISABLED, DISABLED, editWorkspace liveWorkspace",
+            "DISABLED, SANITIZE, editWorkspace",
+            "REJECT, DISABLED, liveWorkspace",
+            "REJECT, SANITIZE, ",
+    })
+    public void GIVEN_a_config_WHEN_checking_the_disabled_strategy_THEN_the_disabled_workspaces_are_listed(PolicyModel.PolicyStrategy editStrategy, PolicyModel.PolicyStrategy liveStrategy, String expectedWorkspaces) throws ConfigurationException {
+        ConfigModel configModel = TestHelper.buildConfigModel();
+        configModel.getEditWorkspace().setStrategy(editStrategy);
+        configModel.getLiveWorkspace().setStrategy(liveStrategy);
+        Config config = buildFromModel(configModel);
+
+        List<String> disabledWorkspaces = ConfigBuilder.logDisabledStrategy(config, "org.jahia.modules.htmlfiltering.global.custom", recordLevels(new ArrayList<>()));
+
+        List<String> expected = expectedWorkspaces.isEmpty() ? Collections.emptyList() : Arrays.asList(expectedWorkspaces.split(" "));
+        assertEquals(expected, disabledWorkspaces);
+    }
+
+    @Test
+    @Parameters({
+            "org.jahia.modules.htmlfiltering.global.default, info",
+            "org.jahia.modules.htmlfiltering.global.custom, warn",
+            "org.jahia.modules.htmlfiltering.site-digitall, warn",
+    })
+    public void GIVEN_a_config_with_the_disabled_strategy_WHEN_logging_THEN_only_the_global_default_logs_at_the_info_level(String configurationName, String expectedLevel) throws ConfigurationException {
+        ConfigModel configModel = TestHelper.buildConfigModel();
+        configModel.getEditWorkspace().setStrategy(PolicyModel.PolicyStrategy.DISABLED);
+        Config config = buildFromModel(configModel);
+        List<String> levels = new ArrayList<>();
+
+        ConfigBuilder.logDisabledStrategy(config, configurationName, recordLevels(levels));
+
+        assertEquals(Collections.singletonList(expectedLevel), levels);
+    }
+
+    @Test
+    public void GIVEN_a_config_without_the_disabled_strategy_WHEN_logging_THEN_nothing_is_logged() throws ConfigurationException {
+        Config config = buildFromModel(TestHelper.buildConfigModel());
+        List<String> levels = new ArrayList<>();
+
+        ConfigBuilder.logDisabledStrategy(config, "org.jahia.modules.htmlfiltering.global.custom", recordLevels(levels));
+
+        assertEquals(Collections.emptyList(), levels);
+    }
+
+    @Test
+    @Parameters({
+            "file:/var/jahia/karaf/etc/org.jahia.modules.htmlfiltering.global.default.yml",
+            "file:/var/jahia/karaf/etc/org.jahia.modules.htmlfiltering.global.default.yaml",
+    })
+    public void GIVEN_a_configuration_file_WHEN_reading_the_configuration_name_THEN_it_is_the_file_name_without_extension(String fileName) {
+        Dictionary<String, Object> properties = new Hashtable<>();
+        properties.put("felix.fileinstall.filename", fileName);
+        properties.put("service.pid", "org.jahia.modules.htmlfiltering.site.1234");
+
+        assertEquals("org.jahia.modules.htmlfiltering.global.default", ConfigBuilder.readConfigurationName(properties));
+    }
+
+    @Test
+    public void GIVEN_a_configuration_without_file_WHEN_reading_the_configuration_name_THEN_it_is_the_pid() {
+        Dictionary<String, Object> properties = new Hashtable<>();
+        properties.put("service.pid", "org.jahia.modules.htmlfiltering.global.custom");
+
+        assertEquals("org.jahia.modules.htmlfiltering.global.custom", ConfigBuilder.readConfigurationName(properties));
+    }
+
+    // Records the level of each log call, such as "warn" or "info"
+    private static Logger recordLevels(List<String> levels) {
+        return (Logger) Proxy.newProxyInstance(Logger.class.getClassLoader(), new Class<?>[]{Logger.class}, (proxy, method, args) -> {
+            if (method.getReturnType() == boolean.class) {
+                return true;
+            }
+            if (method.getReturnType() == void.class) {
+                levels.add(method.getName());
+            }
+            return null;
+        });
+    }
+
+    @Test
+    public void GIVEN_the_global_default_configuration_file_WHEN_building_THEN_both_workspaces_use_the_disabled_strategy() throws Exception {
+        Config config = ConfigBuilder.build(readGlobalDefaultConfiguration());
+
+        assertEquals(Strategy.DISABLED, config.getEditWorkspacePolicy().getStrategy());
+        assertEquals(Strategy.DISABLED, config.getLiveWorkspacePolicy().getStrategy());
+    }
+
+    // Flattens the YAML file into properties, as Jahia does when it loads a .yml configuration
+    private static Dictionary<String, Object> readGlobalDefaultConfiguration() throws IOException {
+        try (InputStream stream = ConfigBuilderTest.class.getResourceAsStream("/META-INF/configurations/org.jahia.modules.htmlfiltering.global.default.yml")) {
+            assertNotNull("the global default configuration is on the classpath", stream);
+            Map<?, ?> yaml = new YAMLMapper().readValue(stream, Map.class);
+            Properties flattened = new JavaPropsMapper().writeValueAsProperties(yaml);
+            Dictionary<String, Object> properties = new Hashtable<>();
+            flattened.forEach((key, value) -> properties.put(key.toString(), value));
+            properties.put("felix.fileinstall.filename", "file:/var/jahia/karaf/etc/org.jahia.modules.htmlfiltering.global.default.yaml");
+            return properties;
+        }
+    }
+
+    private static Dictionary<String, Object> buildMinimalProperties(String editStrategy, String liveStrategy) {
+        Dictionary<String, Object> properties = new Hashtable<>();
+        properties.put("felix.fileinstall.filename", "file:/var/jahia/karaf/etc/org.jahia.modules.htmlfiltering.global.custom.yaml");
+        properties.put("htmlFiltering.editWorkspace.strategy", editStrategy);
+        properties.put("htmlFiltering.editWorkspace.process[0]", "nt:base.*");
+        properties.put("htmlFiltering.editWorkspace.allowedRuleSet.elements[0].tags[0]", "p");
+        properties.put("htmlFiltering.liveWorkspace.strategy", liveStrategy);
+        properties.put("htmlFiltering.liveWorkspace.process[0]", "nt:base.*");
+        properties.put("htmlFiltering.liveWorkspace.allowedRuleSet.elements[0].tags[0]", "p");
+        return properties;
     }
 
     @Test

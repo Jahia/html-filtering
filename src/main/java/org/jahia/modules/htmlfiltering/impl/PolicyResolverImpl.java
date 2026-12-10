@@ -81,7 +81,9 @@ public final class PolicyResolverImpl implements PolicyResolver, ManagedServiceF
         try {
             config = ConfigBuilder.build(properties);
         } catch (ConfigurationException e) {
-            logger.error("Unable to read the configuration for the site {}, unregistering it...", siteKey, e);
+            logger.error("Unable to read the configuration for the site {}, unregistering it. The site uses the global custom configuration"
+                    + " if one exists, otherwise the global default configuration, whose DISABLED strategy neither validates nor sanitizes HTML content",
+                    siteKey, e);
         }
 
         // update the maps

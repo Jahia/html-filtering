@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.MapperFeature;
 import com.fasterxml.jackson.dataformat.javaprop.JavaPropsMapper;
 import org.apache.commons.collections.CollectionUtils;
+import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.jahia.modules.htmlfiltering.Policy;
 import org.jahia.modules.htmlfiltering.Strategy;
@@ -21,6 +22,7 @@ import javax.validation.ConstraintViolation;
 import javax.validation.Validation;
 import javax.validation.Validator;
 import javax.validation.ValidatorFactory;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Dictionary;
 import java.util.HashMap;
@@ -39,6 +41,7 @@ import java.util.stream.Collectors;
 public class ConfigBuilder {
 
     private static final Logger logger = LoggerFactory.getLogger(ConfigBuilder.class);
+    private static final String GLOBAL_DEFAULT_CONFIGURATION_NAME = "org.jahia.modules.htmlfiltering.global.default";
     private static final ValidatorFactory VALIDATOR_FACTORY = Validation.buildDefaultValidatorFactory();
 
     private ConfigBuilder() {
@@ -69,12 +72,55 @@ public class ConfigBuilder {
             ConfigModel configModel = javaPropsMapper.readValue(propertiesMapAsString, ConfigModel.class);
 
             logger.debug("html-filtering configuration model loaded: {}", configModel);
-            return buildFromModel(configModel);
+            Config config = buildFromModel(configModel);
+            logDisabledStrategy(config, readConfigurationName(properties), logger);
+            return config;
         } catch (Exception e) {
             // Globally catch any exceptions happening during the building process
             logger.debug("Unable to build html-filtering configuration due to an exception. Properties: {}", properties);
             throw new ConfigurationException(null, "Unable to build html-filtering configuration", e);
         }
+    }
+
+    /**
+     * Logs the workspaces of the given configuration that use the {@link Strategy#DISABLED} strategy.
+     * The log is a warning, except for the global default configuration: its DISABLED strategy is the default
+     * state of the module, so it logs an information instead of a warning on every start.
+     *
+     * @param config            the configuration to check
+     * @param configurationName the name of the configuration, used in the log
+     * @param log               the logger to write to
+     * @return the names of the workspaces that use the {@link Strategy#DISABLED} strategy
+     */
+    static List<String> logDisabledStrategy(Config config, String configurationName, Logger log) {
+        List<String> disabledWorkspaces = new ArrayList<>();
+        if (config.getEditWorkspacePolicy().getStrategy() == Strategy.DISABLED) {
+            disabledWorkspaces.add("editWorkspace");
+        }
+        if (config.getLiveWorkspacePolicy().getStrategy() == Strategy.DISABLED) {
+            disabledWorkspaces.add("liveWorkspace");
+        }
+        if (disabledWorkspaces.isEmpty()) {
+            return disabledWorkspaces;
+        }
+        String workspaces = disabledWorkspaces.size() == 1 ? "this workspace" : "these workspaces";
+        if (GLOBAL_DEFAULT_CONFIGURATION_NAME.equals(configurationName)) {
+            log.info("The html-filtering configuration {} uses the DISABLED strategy in {}: unless a global custom or a site-specific configuration selects REJECT or SANITIZE, HTML content saved in {} is neither validated nor sanitized",
+                    configurationName, disabledWorkspaces, workspaces);
+        } else {
+            log.warn("The html-filtering configuration {} uses the DISABLED strategy in {}: HTML content saved in {} is neither validated nor sanitized",
+                    configurationName, disabledWorkspaces, workspaces);
+        }
+        return disabledWorkspaces;
+    }
+
+    static String readConfigurationName(Dictionary<String, ?> properties) {
+        Object fileName = properties.get("felix.fileinstall.filename");
+        if (fileName != null) {
+            // the base name only, without the .yml or .yaml extension of the file
+            return FilenameUtils.getBaseName(fileName.toString());
+        }
+        return String.valueOf(properties.get("service.pid"));
     }
 
     /**
@@ -179,6 +225,8 @@ public class ConfigBuilder {
                 return Strategy.REJECT;
             case SANITIZE:
                 return Strategy.SANITIZE;
+            case DISABLED:
+                return Strategy.DISABLED;
         }
         return null; // should not happen as the configuration is validated beforehand
     }

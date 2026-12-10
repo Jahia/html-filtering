@@ -13,7 +13,7 @@ content:
 The HTML Filtering module provides XSS (Cross-Site Scripting) filtering protection in Jahia when contributing content that have properties containing HTML markup. It helps ensure that user-generated HTML content is safe and compliant with your configuration.
 
 :::info
-The module doesn't have to be enabled on a site to work and start filtering HTML. As soon as the module is installed and started, it **will be applied** and fully working based on the global configuration embedded with the module.
+The module doesn't have to be enabled on a site to work. As soon as the module is installed and started, it applies the global default configuration embedded with the module. That configuration uses the `DISABLED` strategy in both workspaces, so the module changes no content until an administrator selects `REJECT` or `SANITIZE`. See [Turning on HTML filtering](#turning-on-html-filtering).
 :::
 
 The HTML Filtering module in v2.0.0 is compatible with versions of Jahia starting from 8.1.8.0.
@@ -40,7 +40,9 @@ The module can be configured at three different levels, with a clear priority or
 
     Filename: `org.jahia.modules.htmlfiltering.global.default.yml`
 
-    Purpose: Provide a minimal recommended configuration. Installed automatically by the module (it should not be modified as it will be reinstalled with each module update).
+    Purpose: Provide the recommended rules. Installed automatically by the module (it should not be modified as it will be reinstalled with each module update).
+
+    Strategy: `DISABLED` in both workspaces. The global default configuration neither validates nor sanitizes HTML content.
 
 If a configuration file is invalid or contains incorrect values, it will not be loaded, and the system will fall back to the next configuration in the priority chain. Error logs will indicate which configuration was not loaded and why.
 
@@ -105,6 +107,41 @@ The strategy setting defines how the module handles HTML content with potentiall
 
 - `SANITIZE`: Automatically removes invalid markup when content is saved (recommended for `liveWorkspace` in which direct feedback may not be available).
 - `REJECT`: Validates content and rejects the save operation if invalid markup is found (recommended for `editWorkspace`). A content is considered invalid if it contains tags and/or attributes that got removed after being sanitized by the module.
+- `DISABLED`: Neither validates nor sanitizes content when it is saved. The HTML is stored unchanged in that workspace. The rules of the configuration still apply to the [GraphQL API](#graphql-api). With these rules, you can check the existing content before the module changes or rejects anything.
+
+The value of `strategy` is case-insensitive.
+
+:::warning
+A workspace with the `DISABLED` strategy has no XSS protection from the module. When the module loads a global custom or a site configuration that uses `DISABLED`, it logs a warning that names the configuration and the workspaces. For the global default configuration, the module logs a similar message at the `INFO` level, because `DISABLED` is the default strategy. To protect the content, [turn on HTML filtering](#turning-on-html-filtering).
+:::
+
+The priority chain still applies with `DISABLED`. For example, a site configuration with `REJECT` in `editWorkspace` overrides a global custom configuration with `DISABLED` for that site.
+
+##### Turning on HTML filtering
+
+On a platform with existing content, check the content against the rules before you turn on HTML filtering:
+
+1.  Install and start the module. The module changes no content.
+2.  Check the existing HTML content against the rules, for example with the `validate` query of the [GraphQL API](#graphql-api). Fix the content or the rules until the content passes.
+3.  In the `karaf/etc` folder of a Jahia node, copy `org.jahia.modules.htmlfiltering.global.default.yml` to `org.jahia.modules.htmlfiltering.global.custom.yml`.
+4.  In the copy, delete the comment lines above `htmlFiltering:`, from `# Do not edit - Configuration file provided by module, any change will be lost` down. These lines describe the global default configuration.
+5.  In the copy, set the strategies. For example, set `REJECT` in `editWorkspace` and `SANITIZE` in `liveWorkspace`:
+
+    ```yaml
+    htmlFiltering:
+      editWorkspace:
+        strategy: REJECT
+        # Keep the other settings and the rules of the copy
+      liveWorkspace:
+        strategy: SANITIZE
+        # Keep the other settings and the rules of the copy
+    ```
+
+6.  If the check requires it, change the rules in the copy.
+7.  Put the copy in the `karaf/etc` folder of each Jahia node. The module enforces the strategies as soon as it loads the configuration.
+8.  Check that the log contains no error about the configuration. If the configuration is invalid, the module ignores it, and the global default configuration applies.
+
+A global custom configuration replaces the global default configuration as a whole, so the copy must contain all the rules. To turn on HTML filtering for one site only, name the copy `org.jahia.modules.htmlfiltering.site-<SITE_KEY>.yml` instead.
 
 ##### Sanitization
 
@@ -279,6 +316,20 @@ This configuration will have no effect on HTML filtering. jContent will display 
     - Some configuration properties are mandatory and subject to validation
     - If a configuration is invalid, it will not be loaded, and HTML filtering will fall back to another configuration in the priority chain
 
+## Upgrading from HTML Filtering v3 to v4
+
+In v4, the global default configuration uses the `DISABLED` strategy in both workspaces. In v3, the global default configuration used `REJECT` in `editWorkspace` and `SANITIZE` in `liveWorkspace`.
+
+After the upgrade, a site that uses the global default configuration gets no HTML filtering. A site with its own site configuration keeps its strategies, and so does a platform with a global custom configuration.
+
+To keep the v3 behavior, create a global custom configuration before you upgrade the module:
+
+1.  Follow steps 3 and 4 of [Turning on HTML filtering](#turning-on-html-filtering). Keep the strategies of the copy, because the v3 file uses `REJECT` in `editWorkspace` and `SANITIZE` in `liveWorkspace`.
+2.  Put the copy in the `karaf/etc` folder of each Jahia node.
+3.  Upgrade the module.
+
+The global custom configuration keeps the rules of v3. To use the rules of v4, follow [Turning on HTML filtering](#turning-on-html-filtering) after the upgrade.
+
 ## Migrating from HTML Filtering v1 to v2
 
 HTML Filtering v2 builds upon the foundation of v1 while introducing significant improvements to address limitations in the original version. While v1 and v2 use similar underlying technology for HTML sanitizing and validation, v2 offers enhanced flexibility and configuration options.
@@ -312,7 +363,7 @@ Version 2 introduces a three-tier configuration system designed to make updates 
 
 - Global default configuration: `org.jahia.modules.htmlfiltering.global.default.yml`
   - Installed automatically with the module
-  - Contains recommended security settings
+  - Contains the recommended rules. Since v4, its strategy is `DISABLED` in both workspaces
   - Should not be modified as it will be overwritten with each module update
 - Global custom configuration: `org.jahia.modules.htmlfiltering.global.custom.yml`
   - New in v2
@@ -322,7 +373,7 @@ Version 2 introduces a three-tier configuration system designed to make updates 
   - Highest priority
   - Only applies to the specific site
 
-This new tiered approach allows the module to always ship with the latest recommended security settings in the global default configuration while giving administrators the ability to customize settings without risk of losing their changes during updates.
+This new tiered approach allows the module to always ship with the latest recommended rules in the global default configuration while giving administrators the ability to customize settings without risk of losing their changes during updates.
 
 When migrating from v1 to v2:
 
@@ -466,7 +517,7 @@ Additionally, v2 removes several configuration-related GraphQL APIs that were pr
 1.  **Review your existing v1 configuration files**
 
     - Identify all custom configurations you have in place
-    - Note that v1 always used the SANITIZE strategy by default
+    - Note that v1 always used the SANITIZE strategy by default. Since v4, the global default configuration uses `DISABLED`, so to keep the v1 behavior, create a global custom configuration with `SANITIZE`, as [Turning on HTML filtering](#turning-on-html-filtering) states
 
 2.  **Create new v2 configuration files**
 
@@ -476,7 +527,7 @@ Additionally, v2 removes several configuration-related GraphQL APIs that were pr
     - Define your format definitions if you need custom patterns
     - Restructure your configuration according to the v2 format with workspace-specific sections
     - Choose appropriate strategies for each workspace (`SANITIZE` to maintain v1 behavior or `REJECT` for stricter validation)
-    - Note that the v2 global default configuration includes new options (`process`, `skip`, `skipOnPermissions`) with values that make it behave just like v1 did. These options don't need to be changed for basic migration but are available for additional customization if needed.
+    - Note that the v2 global default configuration includes new options (`process`, `skip`, `skipOnPermissions`) with values that make it filter the same properties as v1 did. These options don't need to be changed for basic migration but are available for additional customization if needed.
 
 3.  **Update GraphQL API calls**
 
